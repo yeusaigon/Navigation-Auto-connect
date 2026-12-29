@@ -9,8 +9,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Outline
+import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
@@ -31,7 +33,7 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.text.SpannableString
 import android.text.Spanned
-import android.text.style.ForegroundColorSpan
+import android.text.style.ReplacementSpan
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
@@ -664,6 +666,9 @@ class CarNavAccessibilityService : AccessibilityService() {
         val showSlimHandle = settings.shouldUseSlimEdgeHandle() ||
             (autoPeekTucked && settings.visibilityMode == NavVisibilityMode.AUTO_PEEK_SLIM && settings.dockEdge != NavDockEdge.FLOATING)
 
+        // Tear down old overlay & timers BEFORE building the new bar so newly scheduled clock/colon timers are not cleared.
+        removeOverlay()
+
         val view = when {
             settings.isCollapsed && settings.dockEdge == NavDockEdge.FLOATING -> buildCollapsedFloatingBubble(settings)
             showSlimHandle -> buildSlimEdgeHandle(settings)
@@ -671,7 +676,6 @@ class CarNavAccessibilityService : AccessibilityService() {
         }
         val params = buildLayoutParams(settings, showSlimHandle)
 
-        removeOverlay()
         try {
             windowManager.addView(view, params)
             overlayView = view
@@ -1683,15 +1687,21 @@ class CarNavAccessibilityService : AccessibilityService() {
             }
         )
 
-        // Tier 2: Extra-bold digital blinking clock + equal-size Amber/Sat/Sun Weekday & Date
+        // Tier 2: Extra-heavy Black 900 digital blinking clock + equal-size Amber/Sat/Sun Weekday & Date
+        val clockBlackTypeface = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            Typeface.create(Typeface.create("sans-serif-black", Typeface.BOLD), 900, false)
+        } else {
+            Typeface.create("sans-serif-black", Typeface.BOLD)
+        }
         val bottomRow = LinearLayout(this).apply {
             orientation = if (isVertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
         val timeText = SubtitleTextView(this).apply {
             setTextColor(textColor)
-            setOutlineWidthDp(2.6f)
-            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            setOutlineWidthDp(3.0f)
+            typeface = clockBlackTypeface
+            paint.isFakeBoldText = true
             fontFeatureSettings = "tnum"
             includeFontPadding = false
             maxLines = 1
@@ -1699,8 +1709,9 @@ class CarNavAccessibilityService : AccessibilityService() {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isVertical) 13f else 22f)
         }
         val dateText = SubtitleTextView(this).apply {
-            setOutlineWidthDp(2.6f)
-            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            setOutlineWidthDp(3.0f)
+            typeface = clockBlackTypeface
+            paint.isFakeBoldText = true
             fontFeatureSettings = "tnum"
             includeFontPadding = false
             maxLines = 1
@@ -1774,11 +1785,11 @@ class CarNavAccessibilityService : AccessibilityService() {
                 } else {
                     updateClockTimeColonOnly(displayNow)
                 }
-                mainHandler.postDelayed(this, 650L)
+                mainHandler.postDelayed(this, 500L)
             }
         }
         activeColonBlinkRunnable = colonTask
-        mainHandler.postDelayed(colonTask, 650L)
+        mainHandler.postDelayed(colonTask, 500L)
 
         val flipTask = object : Runnable {
             override fun run() {
@@ -2008,13 +2019,35 @@ class CarNavAccessibilityService : AccessibilityService() {
         } else {
             val span = SpannableString(formatted)
             span.setSpan(
-                ForegroundColorSpan(Color.TRANSPARENT),
+                InvisibleColonSpan,
                 colonIdx,
                 colonIdx + 1,
                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
             )
             timeView.text = span
         }
+    }
+
+    private object InvisibleColonSpan : ReplacementSpan() {
+        override fun getSize(
+            paint: Paint,
+            text: CharSequence?,
+            start: Int,
+            end: Int,
+            fm: Paint.FontMetricsInt?
+        ): Int = paint.measureText(text, start, end).roundToInt()
+
+        override fun draw(
+            canvas: Canvas,
+            text: CharSequence?,
+            start: Int,
+            end: Int,
+            x: Float,
+            top: Int,
+            y: Int,
+            bottom: Int,
+            paint: Paint
+        ) = Unit
     }
 
     private fun buildCircularAppIconView(

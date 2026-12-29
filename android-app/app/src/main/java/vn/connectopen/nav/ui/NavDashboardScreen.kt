@@ -53,11 +53,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -2166,14 +2168,24 @@ private fun PreviewNavBar(
                             .size(width = 1.dp, height = 14.dp)
                             .background(dividerColor)
                     )
-                    val nowMs = if (settings.autoSyncClock) {
-                        AccurateClockSync.resolveNowMs(timeAnchor, SystemClock.elapsedRealtime(), System.currentTimeMillis())
-                    } else {
-                        System.currentTimeMillis()
+                    var colonTick by remember { mutableStateOf(true) }
+                    LaunchedEffect(Unit) {
+                        while (true) {
+                            delay(500L)
+                            colonTick = !colonTick
+                        }
+                    }
+                    val nowMs = remember(colonTick, timeAnchor, settings.autoSyncClock) {
+                        if (settings.autoSyncClock) {
+                            AccurateClockSync.resolveNowMs(timeAnchor, SystemClock.elapsedRealtime(), System.currentTimeMillis())
+                        } else {
+                            System.currentTimeMillis()
+                        }
                     }
                     val tz = ClockCyclePolicy.resolveTimeZone(settings.clockTimeZoneMode)
                     val isEnglish = Locale.getDefault().language == "en"
-                    val timeStr = ClockCyclePolicy.formatDigitalTime(nowMs, settings.use24HourFormat, tz)
+                    val rawTimeStr = ClockCyclePolicy.formatDigitalTime(nowMs, settings.use24HourFormat, tz)
+                    val timeStr = if (colonTick) rawTimeStr else rawTimeStr.replace(':', ' ')
                     val dateStr = ClockCyclePolicy.formatWeekdayDate(nowMs, isEnglish, tz)
                     val dayColor = Color(
                         ClockCyclePolicy.weekdayColorHex(
@@ -2216,16 +2228,16 @@ private fun PreviewNavBar(
                                 color = monoColor,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Black,
-                                fontFamily = FontFamily.Monospace,
-                                style = subtitleStyle
+                                fontFamily = FontFamily.SansSerif,
+                                style = subtitleStyle.copy(fontFeatureSettings = "tnum")
                             )
                             Text(
                                 text = dateStr,
                                 color = dayColor,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Black,
-                                fontFamily = FontFamily.Monospace,
-                                style = subtitleStyle
+                                fontFamily = FontFamily.SansSerif,
+                                style = subtitleStyle.copy(fontFeatureSettings = "tnum")
                             )
                         }
                     }
