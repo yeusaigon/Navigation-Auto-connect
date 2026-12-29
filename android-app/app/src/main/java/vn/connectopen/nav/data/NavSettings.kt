@@ -146,6 +146,7 @@ data class NavSettings(
     val buttonOrder: NavButtonOrder = NavButtonOrder.BACK_HOME_THIRD,
     val showAllAppsButton: Boolean = true,
     val allAppsBehavior: NavAllAppsBehavior = NavAllAppsBehavior.DEFAULT_LAUNCHER_FIRST,
+    val launcherAutoFilterCarApps: Boolean = true,
     val showClock: Boolean = true,
     val clockPosition: ClockPosition = ClockPosition.BOTTOM_RIGHT,
     val clockFloatingX: Int = 60,

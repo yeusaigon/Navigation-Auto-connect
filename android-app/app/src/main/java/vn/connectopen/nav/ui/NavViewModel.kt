@@ -62,6 +62,7 @@ data class NavDashboardUiState(
     val serviceEnabledInSettings: Boolean = false,
     val serviceError: String? = null,
     val defaultLauncherLabel: String? = null,
+    val isDefaultHomeLauncher: Boolean = false,
     val installedApps: List<InstalledAppItem> = emptyList(),
     val effectivePinnedPackages: List<String> = emptyList(),
     val effectiveSplitPairs: List<SplitAppPair> = emptyList(),
@@ -87,6 +88,7 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
         NavServiceState.isAccessibilityEnabledInSettings(application.applicationContext)
     )
     private val defaultLauncherLabelFlow = MutableStateFlow(detectDefaultLauncherLabel())
+    private val isDefaultHomeLauncherFlow = MutableStateFlow(detectIsDefaultHomeLauncher())
     private val installedAppsFlow = MutableStateFlow<List<InstalledAppItem>>(emptyList())
     private val hasLocationFlow = MutableStateFlow(checkLocationPermission())
     private val ignoringBatteryFlow = MutableStateFlow(checkIgnoringBattery())
@@ -120,6 +122,7 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
         val enabledInSettings: Boolean,
         val error: String?,
         val launcherLabel: String?,
+        val isDefaultHome: Boolean,
         val hasLocation: Boolean,
         val ignoringBattery: Boolean
     )
@@ -138,6 +141,7 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
         settingsEnabledFlag,
         NavServiceState.lastError,
         defaultLauncherLabelFlow,
+        isDefaultHomeLauncherFlow,
         hasLocationFlow,
         ignoringBatteryFlow
     ) { values ->
@@ -146,8 +150,9 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
             enabledInSettings = values[1] as Boolean,
             error = values[2] as String?,
             launcherLabel = values[3] as String?,
-            hasLocation = values[4] as Boolean,
-            ignoringBattery = values[5] as Boolean
+            isDefaultHome = values[4] as Boolean,
+            hasLocation = values[5] as Boolean,
+            ignoringBattery = values[6] as Boolean
         )
     }
 
@@ -210,6 +215,7 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
             serviceEnabledInSettings = status.enabledInSettings,
             serviceError = status.error,
             defaultLauncherLabel = status.launcherLabel,
+            isDefaultHomeLauncher = status.isDefaultHome,
             installedApps = installed,
             effectivePinnedPackages = effectivePinned,
             effectiveSplitPairs = effectiveSplits,
@@ -231,6 +237,7 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
             serviceConnected = NavServiceState.isServiceConnected.value,
             serviceEnabledInSettings = settingsEnabledFlag.value,
             defaultLauncherLabel = defaultLauncherLabelFlow.value,
+            isDefaultHomeLauncher = isDefaultHomeLauncherFlow.value,
             hasLocationPermission = hasLocationFlow.value,
             isIgnoringBatteryOptimizations = ignoringBatteryFlow.value
         )
@@ -240,6 +247,7 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
         settingsEnabledFlag.value =
             NavServiceState.isAccessibilityEnabledInSettings(getApplication())
         defaultLauncherLabelFlow.value = detectDefaultLauncherLabel()
+        isDefaultHomeLauncherFlow.value = detectIsDefaultHomeLauncher()
         hasLocationFlow.value = checkLocationPermission()
         ignoringBatteryFlow.value = checkIgnoringBattery()
         reloadInstalledApps()
@@ -403,6 +411,15 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
         }.getOrNull()
     }
 
+    private fun detectIsDefaultHomeLauncher(): Boolean {
+        val ctx = getApplication<Application>()
+        return runCatching {
+            val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            val resolved = ctx.packageManager.resolveActivity(homeIntent, PackageManager.MATCH_DEFAULT_ONLY)
+            resolved?.activityInfo?.packageName == ctx.packageName
+        }.getOrDefault(false)
+    }
+
     fun setBarEnabled(enabled: Boolean) = update { it.copy(barEnabled = enabled) }
     fun setDockEdge(edge: NavDockEdge) = update { it.copy(dockEdge = edge, isCollapsed = false) }
     fun setBarAlignment(alignment: NavBarAlignment) = update { it.copy(barAlignment = alignment) }
@@ -419,6 +436,7 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
     fun setButtonOrder(order: NavButtonOrder) = update { it.copy(buttonOrder = order) }
     fun setShowAllAppsButton(show: Boolean) = update { it.copy(showAllAppsButton = show) }
     fun setAllAppsBehavior(behavior: NavAllAppsBehavior) = update { it.copy(allAppsBehavior = behavior) }
+    fun setLauncherAutoFilterCarApps(enabled: Boolean) = update { it.copy(launcherAutoFilterCarApps = enabled) }
     fun setShowClock(show: Boolean) = update { it.copy(showClock = show) }
     fun setClockPosition(position: ClockPosition) = update { it.copy(clockPosition = position) }
     fun setTopBannerMode(mode: TopBannerMode) = update { it.copy(topBannerMode = mode) }

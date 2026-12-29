@@ -141,6 +141,8 @@ fun NavDashboardScreen(
     onToggleDarkTheme: () -> Unit,
     onOpenAccessibility: () -> Unit,
     onOpenAppInfo: () -> Unit,
+    onOpenCarLauncher: () -> Unit,
+    onSetDefaultHome: () -> Unit,
     onRequestBatteryIgnore: () -> Unit,
     onToggleBarEnabled: (Boolean) -> Unit,
     onExpandNow: () -> Unit,
@@ -155,6 +157,7 @@ fun NavDashboardScreen(
     onSelectButtonOrder: (NavButtonOrder) -> Unit,
     onToggleAllApps: (Boolean) -> Unit,
     onSelectAllAppsBehavior: (NavAllAppsBehavior) -> Unit,
+    onToggleLauncherAutoFilter: (Boolean) -> Unit,
     onToggleClock: (Boolean) -> Unit,
     onSelectClockPosition: (ClockPosition) -> Unit,
     onToggle24HourFormat: (Boolean) -> Unit,
@@ -339,6 +342,8 @@ fun NavDashboardScreen(
                         tab = activeTab,
                         state = state,
                         onOpenAccessibility = onOpenAccessibility,
+                        onOpenCarLauncher = onOpenCarLauncher,
+                        onSetDefaultHome = onSetDefaultHome,
                         onRequestBatteryIgnore = onRequestBatteryIgnore,
                         onSelectDockEdge = onSelectDockEdge,
                         onSelectBarAlignment = onSelectBarAlignment,
@@ -352,6 +357,7 @@ fun NavDashboardScreen(
                         onSelectButtonOrder = onSelectButtonOrder,
                         onToggleAllApps = onToggleAllApps,
                         onSelectAllAppsBehavior = onSelectAllAppsBehavior,
+                        onToggleLauncherAutoFilter = onToggleLauncherAutoFilter,
                         onSelectIconPack = onSelectIconPack,
                         onToggleColoredIcons = onToggleColoredIcons,
                         onToggleDockBounce = onToggleDockBounce,
@@ -443,6 +449,8 @@ fun NavDashboardScreen(
                 tab = activeTab,
                 state = state,
                 onOpenAccessibility = onOpenAccessibility,
+                onOpenCarLauncher = onOpenCarLauncher,
+                onSetDefaultHome = onSetDefaultHome,
                 onRequestBatteryIgnore = onRequestBatteryIgnore,
                 onSelectDockEdge = onSelectDockEdge,
                 onSelectBarAlignment = onSelectBarAlignment,
@@ -456,6 +464,7 @@ fun NavDashboardScreen(
                 onSelectButtonOrder = onSelectButtonOrder,
                 onToggleAllApps = onToggleAllApps,
                 onSelectAllAppsBehavior = onSelectAllAppsBehavior,
+                onToggleLauncherAutoFilter = onToggleLauncherAutoFilter,
                 onSelectIconPack = onSelectIconPack,
                 onToggleColoredIcons = onToggleColoredIcons,
                 onToggleDockBounce = onToggleDockBounce,
@@ -742,6 +751,8 @@ private fun ActiveTabDetailPane(
     tab: AppleSettingsTab,
     state: NavDashboardUiState,
     onOpenAccessibility: () -> Unit,
+    onOpenCarLauncher: () -> Unit,
+    onSetDefaultHome: () -> Unit,
     onRequestBatteryIgnore: () -> Unit,
     onSelectDockEdge: (NavDockEdge) -> Unit,
     onSelectBarAlignment: (NavBarAlignment) -> Unit,
@@ -755,6 +766,7 @@ private fun ActiveTabDetailPane(
     onSelectButtonOrder: (NavButtonOrder) -> Unit,
     onToggleAllApps: (Boolean) -> Unit,
     onSelectAllAppsBehavior: (NavAllAppsBehavior) -> Unit,
+    onToggleLauncherAutoFilter: (Boolean) -> Unit,
     onSelectIconPack: (NavIconPack) -> Unit,
     onToggleColoredIcons: (Boolean) -> Unit,
     onToggleDockBounce: (Boolean) -> Unit,
@@ -806,6 +818,10 @@ private fun ActiveTabDetailPane(
     when (tab) {
         AppleSettingsTab.APPEARANCE -> AppearanceTabContent(
             settings = settings,
+            isDefaultHomeLauncher = state.isDefaultHomeLauncher,
+            onOpenCarLauncher = onOpenCarLauncher,
+            onSetDefaultHome = onSetDefaultHome,
+            onToggleLauncherAutoFilter = onToggleLauncherAutoFilter,
             onSelectDockEdge = onSelectDockEdge,
             onSelectBarAlignment = onSelectBarAlignment,
             onSelectBarStyle = onSelectBarStyle,
@@ -882,6 +898,10 @@ private fun ActiveTabDetailPane(
 @Composable
 private fun AppearanceTabContent(
     settings: NavSettings,
+    isDefaultHomeLauncher: Boolean,
+    onOpenCarLauncher: () -> Unit,
+    onSetDefaultHome: () -> Unit,
+    onToggleLauncherAutoFilter: (Boolean) -> Unit,
     onSelectDockEdge: (NavDockEdge) -> Unit,
     onSelectBarAlignment: (NavBarAlignment) -> Unit,
     onSelectBarStyle: (NavBarStyle) -> Unit,
@@ -893,6 +913,37 @@ private fun AppearanceTabContent(
 ) {
     val palette = LocalApplePalette.current
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column {
+            AppleSectionHeader(stringResource(R.string.section_car_launcher))
+            AppleInsetCard {
+                AppleActionRow(
+                    title = stringResource(
+                        if (isDefaultHomeLauncher) R.string.launcher_status_default
+                        else R.string.launcher_status_not_default
+                    ),
+                    valueLabel = stringResource(
+                        if (isDefaultHomeLauncher) R.string.action_keep_alive_ok
+                        else R.string.action_set_default_home
+                    ),
+                    valueColor = if (isDefaultHomeLauncher) palette.systemGreen else palette.accentBlue,
+                    onClick = onSetDefaultHome
+                )
+                AppleRowDivider()
+                AppleActionRow(
+                    title = stringResource(R.string.btn_open_car_launcher),
+                    valueLabel = stringResource(R.string.action_open_now),
+                    valueColor = palette.accentBlue,
+                    onClick = onOpenCarLauncher
+                )
+                AppleRowDivider()
+                AppleSwitchRow(
+                    title = stringResource(R.string.toggle_launcher_auto_filter),
+                    subtitle = stringResource(R.string.hint_launcher_auto_filter),
+                    checked = settings.launcherAutoFilterCarApps,
+                    onCheckedChange = onToggleLauncherAutoFilter
+                )
+            }
+        }
         Column {
             AppleSectionHeader(stringResource(R.string.section_apple_bar_shape))
             AppleInsetCard {

@@ -1,6 +1,13 @@
 # Nav Connect (`vn.connectopen.nav`)
 
-Thanh điều hướng buồng lái trong suốt `0%` dành cho **đầu màn hình Android trên xe hơi**, thuộc hệ sinh thái **Connect Open** (`Phan Minh Trí`).
+Thanh điều hướng buồng lái trong suốt `0%` & **Car Launcher tích hợp** dành cho **đầu màn hình Android trên xe hơi**, thuộc hệ sinh thái **Connect Open** (`Phan Minh Trí`).
+
+## Tính năng nổi bật (`v20` — Build 20)
+- **Car Launcher tích hợp thay thế Nova Launcher (`CarLauncherActivity`):**
+  - **Giữ nguyên hình nền hiện có của xe (`FLAG_SHOW_WALLPAPER` / `Theme.NavConnect.Wallpaper`):** Launcher nền trong suốt để ảnh nền đang cài sẵn trên đầu xe (*XE XL7*, chủ đề gốc…) hiển thị nguyên vẹn, sắc nét.
+  - **Hỗ trợ Widget Android thực thụ (`AppWidgetHost`):** Nhấn `⚙ Chỉnh` để thêm bất kỳ Widget nào đang cài trên máy (*Music Offline, FM Live, Thời tiết, Lịch…*), đổi kích thước (`↔`/`↕`) hoặc gỡ bỏ ngay trên màn hình chính.
+  - **Ngăn kéo ứng dụng tự lọc thông minh cho xe hơi (`CarAppFilterPolicy`):** Nút `⊞` mở Ngăn kéo tích hợp tự lọc gọn nhóm app lái xe (*Maps, Vietmap Live, AutoKit, FM Connect, YouTube, Nhạc…*), ẩn bớt app điện thoại thừa; có công tắc **Tự lọc xe hơi** và nút `✓`/`✕` ghim hoặc ẩn từng app theo ý muốn.
+  - **Thanh điều hướng xuyên suốt & khoảng đệm an toàn:** Bên trong Màn hình chính & Ngăn kéo, bố cục tự chừa khoảng đệm đáy trên thanh điều hướng & đồng hồ để không bị che khuất icon hoặc widget. Bấm **Đặt mặc định** ngay trong **Cài đặt > Giao diện > Car Launcher tích hợp (Thay Nova)**.
 
 ## Tính năng nổi bật (`v19` — Build 19)
 - **Vá lỗi nhảy vị trí nút khi nảy MacBook Dock (`v19`):**

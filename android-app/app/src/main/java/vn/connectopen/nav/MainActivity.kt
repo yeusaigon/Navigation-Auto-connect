@@ -116,6 +116,8 @@ class MainActivity : ComponentActivity() {
                     onToggleDarkTheme = { isAppleDark = !isAppleDark },
                     onOpenAccessibility = { openAccessibilitySettings() },
                     onOpenAppInfo = { openAppInfoSettings() },
+                    onOpenCarLauncher = { openCarLauncher() },
+                    onSetDefaultHome = { openDefaultHomeSettings() },
                     onRequestBatteryIgnore = { requestIgnoreBatteryOptimizations() },
                     onToggleBarEnabled = { viewModel.setBarEnabled(it) },
                     onExpandNow = { viewModel.setCollapsed(false) },
@@ -130,6 +132,7 @@ class MainActivity : ComponentActivity() {
                     onSelectButtonOrder = { viewModel.setButtonOrder(it) },
                     onToggleAllApps = { viewModel.setShowAllAppsButton(it) },
                     onSelectAllAppsBehavior = { viewModel.setAllAppsBehavior(it) },
+                    onToggleLauncherAutoFilter = { viewModel.setLauncherAutoFilterCarApps(it) },
                     onToggleClock = { viewModel.setShowClock(it) },
                     onSelectClockPosition = { viewModel.setClockPosition(it) },
                     onToggle24HourFormat = { viewModel.setUse24HourFormat(it) },
@@ -202,6 +205,23 @@ class MainActivity : ComponentActivity() {
     private fun openAccessibilitySettings() {
         runCatching {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        }
+    }
+
+    private fun openCarLauncher() {
+        runCatching {
+            startActivity(Intent(this, CarLauncherActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            })
+        }
+    }
+
+    private fun openDefaultHomeSettings() {
+        val launched = runCatching {
+            startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
+        }.isSuccess
+        if (!launched) {
+            runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) }
         }
     }
 

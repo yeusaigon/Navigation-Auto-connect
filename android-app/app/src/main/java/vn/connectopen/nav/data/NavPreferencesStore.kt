@@ -26,6 +26,12 @@ class NavPreferencesStore(private val context: Context) {
         val BUTTON_ORDER = stringPreferencesKey("button_order")
         val SHOW_ALL_APPS = booleanPreferencesKey("show_all_apps")
         val ALL_APPS_BEHAVIOR = stringPreferencesKey("all_apps_behavior")
+        val LAUNCHER_AUTO_FILTER = booleanPreferencesKey("launcher_auto_filter")
+        val LAUNCHER_HOME_APPS_CSV = stringPreferencesKey("launcher_home_apps_csv")
+        val LAUNCHER_HOME_CUSTOMIZED = booleanPreferencesKey("launcher_home_customized")
+        val LAUNCHER_WIDGETS_SPEC = stringPreferencesKey("launcher_widgets_spec")
+        val LAUNCHER_SHOWN_APPS_CSV = stringPreferencesKey("launcher_shown_apps_csv")
+        val LAUNCHER_HIDDEN_APPS_CSV = stringPreferencesKey("launcher_hidden_apps_csv")
         val SHOW_CLOCK = booleanPreferencesKey("show_clock")
         val CLOCK_POSITION = stringPreferencesKey("clock_position")
         val CLOCK_FLOATING_X = intPreferencesKey("clock_floating_x")
@@ -122,6 +128,19 @@ class NavPreferencesStore(private val context: Context) {
         parseCsv(prefs[Keys.AUTO_HIDE_APPS_CSV])
     }
 
+    val launcherHomeAppsFlow: Flow<Pair<List<String>, Boolean>> = context.navDataStore.data.map { prefs ->
+        parseCsv(prefs[Keys.LAUNCHER_HOME_APPS_CSV]) to (prefs[Keys.LAUNCHER_HOME_CUSTOMIZED] ?: false)
+    }
+
+    val launcherWidgetsFlow: Flow<List<LauncherWidgetEntry>> = context.navDataStore.data.map { prefs ->
+        CarAppFilterPolicy.parseWidgets(prefs[Keys.LAUNCHER_WIDGETS_SPEC])
+    }
+
+    val launcherFilterOverridesFlow: Flow<Pair<Set<String>, Set<String>>> = context.navDataStore.data.map { prefs ->
+        parseCsv(prefs[Keys.LAUNCHER_SHOWN_APPS_CSV]).toSet() to
+            parseCsv(prefs[Keys.LAUNCHER_HIDDEN_APPS_CSV]).toSet()
+    }
+
     private fun parseCsv(raw: String?): List<String> =
         raw?.split(',')
             ?.map { it.trim() }
@@ -186,6 +205,26 @@ class NavPreferencesStore(private val context: Context) {
         }
     }
 
+    suspend fun saveLauncherHomeApps(packages: List<String>) {
+        context.navDataStore.edit { prefs ->
+            prefs[Keys.LAUNCHER_HOME_APPS_CSV] = packages.distinct().joinToString(",")
+            prefs[Keys.LAUNCHER_HOME_CUSTOMIZED] = true
+        }
+    }
+
+    suspend fun saveLauncherWidgets(widgets: List<LauncherWidgetEntry>) {
+        context.navDataStore.edit { prefs ->
+            prefs[Keys.LAUNCHER_WIDGETS_SPEC] = CarAppFilterPolicy.serializeWidgets(widgets)
+        }
+    }
+
+    suspend fun saveLauncherFilterOverrides(shown: Set<String>, hidden: Set<String>) {
+        context.navDataStore.edit { prefs ->
+            prefs[Keys.LAUNCHER_SHOWN_APPS_CSV] = shown.sorted().joinToString(",")
+            prefs[Keys.LAUNCHER_HIDDEN_APPS_CSV] = hidden.sorted().joinToString(",")
+        }
+    }
+
     suspend fun checkAndMarkBootSession(currentElapsedMs: Long, bootReceiverFired: Boolean): Boolean {
         var shouldRun = false
         context.navDataStore.edit { prefs ->
@@ -209,7 +248,11 @@ class NavPreferencesStore(private val context: Context) {
             pinnedCustomized = prefs[Keys.PINNED_APPS_CUSTOMIZED] ?: false,
             splitPairs = RecentAppsPolicy.parseSplitPairs(prefs[Keys.SPLIT_PAIRS_SPEC]),
             splitPairsCustomized = prefs[Keys.SPLIT_PAIRS_CUSTOMIZED] ?: false,
-            autoHideApps = parseCsv(prefs[Keys.AUTO_HIDE_APPS_CSV])
+            autoHideApps = parseCsv(prefs[Keys.AUTO_HIDE_APPS_CSV]),
+            launcherHomeApps = parseCsv(prefs[Keys.LAUNCHER_HOME_APPS_CSV]),
+            launcherHomeCustomized = prefs[Keys.LAUNCHER_HOME_CUSTOMIZED] ?: false,
+            launcherShownApps = parseCsv(prefs[Keys.LAUNCHER_SHOWN_APPS_CSV]),
+            launcherHiddenApps = parseCsv(prefs[Keys.LAUNCHER_HIDDEN_APPS_CSV])
         )
     }
 
@@ -228,6 +271,10 @@ class NavPreferencesStore(private val context: Context) {
             prefs[Keys.SPLIT_PAIR_SECONDARY] = firstPair?.secondaryPkg.orEmpty()
             prefs[Keys.SPLIT_PAIR_CUSTOMIZED] = bundle.splitPairsCustomized && firstPair != null
             prefs[Keys.AUTO_HIDE_APPS_CSV] = bundle.autoHideApps.distinct().joinToString(",")
+            prefs[Keys.LAUNCHER_HOME_APPS_CSV] = bundle.launcherHomeApps.distinct().joinToString(",")
+            prefs[Keys.LAUNCHER_HOME_CUSTOMIZED] = bundle.launcherHomeCustomized
+            prefs[Keys.LAUNCHER_SHOWN_APPS_CSV] = bundle.launcherShownApps.distinct().joinToString(",")
+            prefs[Keys.LAUNCHER_HIDDEN_APPS_CSV] = bundle.launcherHiddenApps.distinct().joinToString(",")
         }
     }
 
@@ -253,6 +300,7 @@ class NavPreferencesStore(private val context: Context) {
         prefs[Keys.BUTTON_ORDER] = next.buttonOrder.name
         prefs[Keys.SHOW_ALL_APPS] = next.showAllAppsButton
         prefs[Keys.ALL_APPS_BEHAVIOR] = next.allAppsBehavior.name
+        prefs[Keys.LAUNCHER_AUTO_FILTER] = next.launcherAutoFilterCarApps
         prefs[Keys.SHOW_CLOCK] = next.showClock
         prefs[Keys.CLOCK_POSITION] = next.clockPosition.name
         prefs[Keys.CLOCK_FLOATING_X] = next.clockFloatingX
@@ -305,6 +353,7 @@ class NavPreferencesStore(private val context: Context) {
         buttonOrder = enumOrDefault(prefs[Keys.BUTTON_ORDER], NavButtonOrder.BACK_HOME_THIRD),
         showAllAppsButton = prefs[Keys.SHOW_ALL_APPS] ?: true,
         allAppsBehavior = enumOrDefault(prefs[Keys.ALL_APPS_BEHAVIOR], NavAllAppsBehavior.DEFAULT_LAUNCHER_FIRST),
+        launcherAutoFilterCarApps = prefs[Keys.LAUNCHER_AUTO_FILTER] ?: true,
         showClock = prefs[Keys.SHOW_CLOCK] ?: true,
         clockPosition = enumOrDefault(prefs[Keys.CLOCK_POSITION], ClockPosition.BOTTOM_RIGHT),
         clockFloatingX = prefs[Keys.CLOCK_FLOATING_X] ?: 60,

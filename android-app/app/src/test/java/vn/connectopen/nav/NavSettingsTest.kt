@@ -7,6 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import vn.connectopen.nav.data.AccurateClockSync
+import vn.connectopen.nav.data.CarAppFilterPolicy
 import vn.connectopen.nav.data.ClockCyclePolicy
 import vn.connectopen.nav.data.ClockPosition
 import vn.connectopen.nav.data.ClockTimeZoneMode
@@ -14,6 +15,7 @@ import vn.connectopen.nav.data.DrivingFatiguePolicy
 import vn.connectopen.nav.data.GitHubUpdateChecker
 import vn.connectopen.nav.data.HolidayCalendarPolicy
 import vn.connectopen.nav.data.HolidayEmblem
+import vn.connectopen.nav.data.LauncherWidgetEntry
 import vn.connectopen.nav.data.NavAction
 import vn.connectopen.nav.data.NavAllAppsBehavior
 import vn.connectopen.nav.data.NavBackupBundle
@@ -679,6 +681,43 @@ class NavSettingsTest {
         )
         val restored = NavBackupCodec.importFromJson(json)
         assertEquals(false, restored?.settings?.dockBounceEnabled)
+    }
+
+    @Test
+    fun `v20 CarAppFilterPolicy auto-filters car apps, honors overrides, and serializes widgets`() {
+        assertTrue(CarAppFilterPolicy.isAutoCarApp("com.google.android.apps.maps", "Maps"))
+        assertTrue(CarAppFilterPolicy.isAutoCarApp("vn.personal.vohradio", "FM Connect"))
+        assertTrue(CarAppFilterPolicy.isAutoCarApp("cn.manstep.phonemirrorBox", "AutoKit"))
+        assertFalse(CarAppFilterPolicy.isAutoCarApp("com.google.android.calculator", "Calculator"))
+        assertFalse(CarAppFilterPolicy.isAutoCarApp("com.android.stk", "SIM Toolkit"))
+
+        // Manual overrides beat auto-filter cleanly
+        assertTrue(
+            CarAppFilterPolicy.shouldDisplayInDrawer(
+                packageName = "com.google.android.calculator",
+                label = "Calculator",
+                autoFilterEnabled = true,
+                manualShown = setOf("com.google.android.calculator"),
+                manualHidden = emptySet()
+            )
+        )
+        assertFalse(
+            CarAppFilterPolicy.shouldDisplayInDrawer(
+                packageName = "com.google.android.apps.maps",
+                label = "Maps",
+                autoFilterEnabled = true,
+                manualShown = emptySet(),
+                manualHidden = setOf("com.google.android.apps.maps")
+            )
+        )
+
+        val widgets = listOf(
+            LauncherWidgetEntry(appWidgetId = 12, widthDp = 340, heightDp = 96),
+            LauncherWidgetEntry(appWidgetId = 18, widthDp = 240, heightDp = 120)
+        )
+        val encoded = CarAppFilterPolicy.serializeWidgets(widgets)
+        val decoded = CarAppFilterPolicy.parseWidgets(encoded)
+        assertEquals(widgets, decoded)
     }
 
     @Test

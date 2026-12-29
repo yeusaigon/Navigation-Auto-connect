@@ -39,9 +39,11 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,7 +62,9 @@ import androidx.core.graphics.drawable.toBitmap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import vn.connectopen.nav.data.CarAppFilterPolicy
 import vn.connectopen.nav.data.NavPreferencesStore
+import vn.connectopen.nav.data.NavSettings
 import vn.connectopen.nav.data.RecentAppsPolicy
 import vn.connectopen.nav.ui.theme.CockpitColors
 import vn.connectopen.nav.ui.theme.NavConnectTheme
@@ -84,25 +88,56 @@ class AllAppsActivity : ComponentActivity() {
         val store = NavPreferencesStore(applicationContext)
 
         setContent {
+            val settings by store.settingsFlow.collectAsState(initial = NavSettings())
+            val filterPair by store.launcherFilterOverridesFlow.collectAsState(initial = emptySet<String>() to emptySet())
+            var isEditFilterMode by remember { mutableStateOf(false) }
+            val scope = rememberCoroutineScope()
+
             NavConnectTheme {
-                AllAppsDrawerScreen(
-                    apps = apps,
-                    onLaunchApp = { entry ->
-                        runCatching {
-                            val launchIntent = packageManager.getLaunchIntentForPackage(entry.packageName)?.apply {
-                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .safeDrawingPadding()
+                ) {
+                    CarAppDrawerOverlay(
+                        allApps = apps,
+                        autoFilterEnabled = settings.launcherAutoFilterCarApps,
+                        manualShown = filterPair.first,
+                        manualHidden = filterPair.second,
+                        isEditFilterMode = isEditFilterMode,
+                        onToggleAutoFilter = { enabled ->
+                            scope.launch { store.update { it.copy(launcherAutoFilterCarApps = enabled) } }
+                        },
+                        onToggleEditFilter = { isEditFilterMode = !isEditFilterMode },
+                        onToggleAppVisibility = { pkg, currentlyVisible ->
+                            val nextShown = filterPair.first.toMutableSet()
+                            val nextHidden = filterPair.second.toMutableSet()
+                            if (currentlyVisible) {
+                                nextShown.remove(pkg)
+                                nextHidden.add(pkg)
+                            } else {
+                                nextHidden.remove(pkg)
+                                nextShown.add(pkg)
                             }
-                            if (launchIntent != null) {
-                                startActivity(launchIntent)
-                                CoroutineScope(Dispatchers.IO).launch {
-                                    store.update { it }
+                            scope.launch { store.saveLauncherFilterOverrides(nextShown, nextHidden) }
+                        },
+                        onLaunchApp = { entry ->
+                            runCatching {
+                                val launchIntent = packageManager.getLaunchIntentForPackage(entry.packageName)?.apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+                                }
+                                if (launchIntent != null) {
+                                    startActivity(launchIntent)
+                                    CoroutineScope(Dispatchers.IO).launch {
+                                        store.update { it }
+                                    }
                                 }
                             }
-                        }
-                        finish()
-                    },
-                    onDismiss = { finish() }
-                )
+                            finish()
+                        },
+                        onDismiss = { finish() }
+                    )
+                }
             }
         }
     }
@@ -128,16 +163,44 @@ class AllAppsActivity : ComponentActivity() {
 }
 
 @Composable
-private fun AllAppsDrawerScreen(
-    apps: List<AppDrawerEntry>,
+fun CarAppDrawerOverlay(
+    allApps: List<AppDrawerEntry>,
+    autoFilterEnabled: Boolean,
+    manualShown: Set<String>,
+    manualHidden: Set<String>,
+    isEditFilterMode: Boolean,
+    onToggleAutoFilter: (Boolean) -> Unit,
+    onToggleEditFilter: () -> Unit,
+    onToggleAppVisibility: (packageName: String, currentlyVisible: Boolean) -> Unit,
     onLaunchApp: (AppDrawerEntry) -> Unit,
     onDismiss: () -> Unit
 ) {
     var query by remember { mutableStateOf("") }
-    val filtered = remember(apps, query) {
+    val filtered = remember(allApps, query, autoFilterEnabled, manualShown, manualHidden, isEditFilterMode) {
         val q = query.trim()
-        if (q.isEmpty()) apps
-        else apps.filter { it.label.contains(q, ignoreCase = true) }
+        allApps.filter { app ->
+            val matchesQuery = q.isEmpty() || app.label.contains(q, ignoreCase = true)
+            if (!matchesQuery) return@filter false
+            if (isEditFilterMode) return@filter true
+            CarAppFilterPolicy.shouldDisplayInDrawer(
+                packageName = app.packageName,
+                label = app.label,
+                autoFilterEnabled = autoFilterEnabled,
+                manualShown = manualShown,
+                manualHidden = manualHidden
+            )
+        }
+    }
+    val visibleCount = remember(allApps, autoFilterEnabled, manualShown, manualHidden) {
+        allApps.count {
+            CarAppFilterPolicy.shouldDisplayInDrawer(
+                packageName = it.packageName,
+                label = it.label,
+                autoFilterEnabled = autoFilterEnabled,
+                manualShown = manualShown,
+                manualHidden = manualHidden
+            )
+        }
     }
     val cfg = LocalConfiguration.current
     val columns = when {
@@ -155,8 +218,7 @@ private fun AllAppsDrawerScreen(
                 indication = null,
                 onClick = onDismiss
             )
-            .safeDrawingPadding()
-            .padding(horizontal = 20.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {
         Surface(
@@ -168,25 +230,61 @@ private fun AllAppsDrawerScreen(
                     onClick = {}
                 ),
             shape = RoundedCornerShape(24.dp),
-            color = Color(0xF011151E),
+            color = Color(0xF211151E),
             border = BorderStroke(1.dp, CockpitColors.SurfaceStroke)
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(16.dp)
+                    .padding(14.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
                         text = stringResource(R.string.all_apps_title),
                         color = CockpitColors.TextPrimary,
-                        fontSize = 18.sp,
+                        fontSize = 17.sp,
                         fontWeight = FontWeight.Bold
                     )
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (autoFilterEnabled) Color(0x3310B981) else Color(0x22FFFFFF),
+                        border = BorderStroke(1.dp, if (autoFilterEnabled) Color(0xFF34D399) else CockpitColors.SurfaceStroke),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable { onToggleAutoFilter(!autoFilterEnabled) }
+                    ) {
+                        Text(
+                            text = if (autoFilterEnabled) {
+                                stringResource(R.string.drawer_auto_filter_on, visibleCount, allApps.size)
+                            } else {
+                                stringResource(R.string.drawer_auto_filter_off, allApps.size)
+                            },
+                            color = if (autoFilterEnabled) Color(0xFF6EE7B7) else CockpitColors.TextPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (isEditFilterMode) Color(0x440284C7) else Color(0x22FFFFFF),
+                        border = BorderStroke(1.dp, if (isEditFilterMode) Color(0xFF38BDF8) else CockpitColors.SurfaceStroke),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable(onClick = onToggleEditFilter)
+                    ) {
+                        Text(
+                            text = stringResource(if (isEditFilterMode) R.string.launcher_done else R.string.drawer_edit_filter),
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
                     OutlinedTextField(
                         value = query,
                         onValueChange = { query = it },
@@ -194,7 +292,7 @@ private fun AllAppsDrawerScreen(
                             Text(
                                 text = stringResource(R.string.all_apps_search_hint),
                                 color = CockpitColors.TextSecondary,
-                                fontSize = 13.sp
+                                fontSize = 12.5.sp
                             )
                         },
                         leadingIcon = {
@@ -219,7 +317,7 @@ private fun AllAppsDrawerScreen(
                     IconButton(
                         onClick = onDismiss,
                         modifier = Modifier
-                            .size(48.dp)
+                            .size(44.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .background(CockpitColors.TonalButtonBg)
                     ) {
@@ -231,16 +329,23 @@ private fun AllAppsDrawerScreen(
                     }
                 }
 
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(12.dp))
 
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(columns),
-                    contentPadding = PaddingValues(bottom = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    contentPadding = PaddingValues(bottom = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
                     items(filtered, key = { it.packageName }) { app ->
+                        val currentlyVisible = CarAppFilterPolicy.shouldDisplayInDrawer(
+                            packageName = app.packageName,
+                            label = app.label,
+                            autoFilterEnabled = autoFilterEnabled,
+                            manualShown = manualShown,
+                            manualHidden = manualHidden
+                        )
                         val bitmap = remember(app.packageName) {
                             app.icon.toBitmap(width = 96, height = 96).asImageBitmap()
                         }
@@ -248,33 +353,73 @@ private fun AllAppsDrawerScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(16.dp))
-                                .clickable { onLaunchApp(app) },
+                                .clickable {
+                                    if (isEditFilterMode) {
+                                        onToggleAppVisibility(app.packageName, currentlyVisible)
+                                    } else {
+                                        onLaunchApp(app)
+                                    }
+                                },
                             shape = RoundedCornerShape(16.dp),
-                            color = CockpitColors.SurfaceElevated.copy(alpha = 0.72f),
-                            border = BorderStroke(1.dp, CockpitColors.SurfaceStroke)
+                            color = when {
+                                isEditFilterMode && currentlyVisible -> Color(0x3310B981)
+                                isEditFilterMode -> Color(0x220F172A)
+                                else -> CockpitColors.SurfaceElevated.copy(alpha = 0.72f)
+                            },
+                            border = BorderStroke(
+                                1.dp,
+                                when {
+                                    isEditFilterMode && currentlyVisible -> Color(0xFF34D399)
+                                    else -> CockpitColors.SurfaceStroke
+                                }
+                            )
                         ) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Image(
-                                    bitmap = bitmap,
-                                    contentDescription = app.label,
-                                    contentScale = ContentScale.Crop,
+                            Box {
+                                Column(
                                     modifier = Modifier
-                                        .size(50.dp)
-                                        .clip(CircleShape)
-                                )
-                                Spacer(Modifier.height(8.dp))
-                                Text(
-                                    text = app.label,
-                                    color = CockpitColors.TextPrimary,
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    textAlign = TextAlign.Center
-                                )
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 8.dp, vertical = 12.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Image(
+                                        bitmap = bitmap,
+                                        contentDescription = app.label,
+                                        contentScale = ContentScale.Crop,
+                                        alpha = if (!isEditFilterMode || currentlyVisible) 1f else 0.42f,
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .clip(CircleShape)
+                                    )
+                                    Spacer(Modifier.height(7.dp))
+                                    Text(
+                                        text = app.label,
+                                        color = if (!isEditFilterMode || currentlyVisible) CockpitColors.TextPrimary else CockpitColors.TextSecondary,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                                if (isEditFilterMode) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = if (currentlyVisible) Color(0xFF10B981) else Color(0xFF475569),
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(6.dp)
+                                            .size(18.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(
+                                                text = if (currentlyVisible) "✓" else "✕",
+                                                color = Color.White,
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

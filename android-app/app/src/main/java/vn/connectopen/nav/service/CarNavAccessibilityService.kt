@@ -64,6 +64,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vn.connectopen.nav.AllAppsActivity
+import vn.connectopen.nav.CarLauncherActivity
 import vn.connectopen.nav.MainActivity
 import vn.connectopen.nav.R
 import vn.connectopen.nav.data.AccurateClockSync
@@ -449,6 +450,16 @@ class CarNavAccessibilityService : AccessibilityService() {
     private fun openAllAppsDrawer(): Boolean {
         if (currentSettings.allAppsBehavior == NavAllAppsBehavior.DEFAULT_LAUNCHER_FIRST) {
             val defaultHomePkg = resolveDefaultHomePackage()
+            if (defaultHomePkg == packageName) {
+                return runCatching {
+                    val intent = Intent(this, CarLauncherActivity::class.java).apply {
+                        putExtra(CarLauncherActivity.EXTRA_OPEN_DRAWER, true)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    }
+                    startActivity(intent)
+                    true
+                }.getOrDefault(false)
+            }
             if (defaultHomePkg == NOVA_LAUNCHER_PKG && tryOpenNovaAppDrawer()) {
                 return true
             }

@@ -9,7 +9,11 @@ data class NavBackupBundle(
     val pinnedCustomized: Boolean,
     val splitPairs: List<SplitAppPair>,
     val splitPairsCustomized: Boolean,
-    val autoHideApps: List<String>
+    val autoHideApps: List<String>,
+    val launcherHomeApps: List<String> = emptyList(),
+    val launcherHomeCustomized: Boolean = false,
+    val launcherShownApps: List<String> = emptyList(),
+    val launcherHiddenApps: List<String> = emptyList()
 )
 
 /**
@@ -32,6 +36,7 @@ object NavBackupCodec {
             put("buttonOrder", s.buttonOrder.name)
             put("showAllAppsButton", s.showAllAppsButton)
             put("allAppsBehavior", s.allAppsBehavior.name)
+            put("launcherAutoFilterCarApps", s.launcherAutoFilterCarApps)
             put("showClock", s.showClock)
             put("clockPosition", s.clockPosition.name)
             put("clockFloatingX", s.clockFloatingX)
@@ -90,6 +95,10 @@ object NavBackupCodec {
             put("splitPairs", pairsArr)
             put("splitPairsCustomized", bundle.splitPairsCustomized)
             put("autoHideApps", JSONArray(bundle.autoHideApps))
+            put("launcherHomeApps", JSONArray(bundle.launcherHomeApps))
+            put("launcherHomeCustomized", bundle.launcherHomeCustomized)
+            put("launcherShownApps", JSONArray(bundle.launcherShownApps))
+            put("launcherHiddenApps", JSONArray(bundle.launcherHiddenApps))
         }
         return root.toString(2)
     }
@@ -113,6 +122,7 @@ object NavBackupCodec {
                 buttonOrder = enumOrDefault(sObj.optString("buttonOrder"), defaults.buttonOrder),
                 showAllAppsButton = sObj.optBoolean("showAllAppsButton", defaults.showAllAppsButton),
                 allAppsBehavior = enumOrDefault(sObj.optString("allAppsBehavior"), defaults.allAppsBehavior),
+                launcherAutoFilterCarApps = sObj.optBoolean("launcherAutoFilterCarApps", defaults.launcherAutoFilterCarApps),
                 showClock = sObj.optBoolean("showClock", defaults.showClock),
                 clockPosition = enumOrDefault(sObj.optString("clockPosition"), defaults.clockPosition),
                 clockFloatingX = sObj.optInt("clockFloatingX", defaults.clockFloatingX),
@@ -162,6 +172,9 @@ object NavBackupCodec {
 
             val pinnedApps = readStringArray(root.optJSONArray("pinnedApps")).distinct().take(6)
             val autoHideApps = readStringArray(root.optJSONArray("autoHideApps")).distinct()
+            val launcherHomeApps = readStringArray(root.optJSONArray("launcherHomeApps")).distinct().take(6)
+            val launcherShownApps = readStringArray(root.optJSONArray("launcherShownApps")).distinct()
+            val launcherHiddenApps = readStringArray(root.optJSONArray("launcherHiddenApps")).distinct()
 
             val pairsArr = root.optJSONArray("splitPairs")
             val splitPairs = buildList {
@@ -181,7 +194,11 @@ object NavBackupCodec {
                 pinnedCustomized = root.optBoolean("pinnedCustomized", pinnedApps.isNotEmpty()),
                 splitPairs = splitPairs,
                 splitPairsCustomized = root.optBoolean("splitPairsCustomized", splitPairs.isNotEmpty()),
-                autoHideApps = autoHideApps
+                autoHideApps = autoHideApps,
+                launcherHomeApps = launcherHomeApps,
+                launcherHomeCustomized = root.optBoolean("launcherHomeCustomized", launcherHomeApps.isNotEmpty()),
+                launcherShownApps = launcherShownApps,
+                launcherHiddenApps = launcherHiddenApps
             )
         }.getOrNull()
     }
