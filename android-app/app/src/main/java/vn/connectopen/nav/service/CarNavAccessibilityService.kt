@@ -135,6 +135,7 @@ class CarNavAccessibilityService : AccessibilityService() {
     private var displaySplitPairs: List<SplitAppPair> = emptyList()
     private var autoHideAppSet: Set<String> = emptySet()
     private var hiddenByApp: Boolean = false
+    private var homeLauncherVisible: Boolean = false
     private var activeForegroundAppPkg: String? = null
     private var bootSplitCheckedThisSession: Boolean = false
     private var bootLaunchRunnable: Runnable? = null
@@ -616,6 +617,54 @@ class CarNavAccessibilityService : AccessibilityService() {
         }
     }
 
+    fun setHomeLauncherVisible(visible: Boolean) {
+        mainHandler.post {
+            if (homeLauncherVisible != visible) {
+                homeLauncherVisible = visible
+                renderOverlay(currentSettings)
+            }
+        }
+    }
+
+    fun launchSplitMapsNavigation(destinationQuery: String, fmPkg: String?): Boolean {
+        scheduleAutoPeekIfNeeded()
+        val mapsPkg = "com.google.android.apps.maps"
+        val mapsIntent = if (destinationQuery.isNotBlank()) {
+            Intent(Intent.ACTION_VIEW, android.net.Uri.parse(vn.connectopen.nav.data.HomeLauncherPolicy.buildGoogleMapsNavUri(destinationQuery))).apply {
+                setPackage(mapsPkg)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+            }
+        } else {
+            packageManager.getLaunchIntentForPackage(mapsPkg)?.apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+            }
+        } ?: return false
+
+        val resolvedFmIntent = fmPkg?.let { pkg ->
+            packageManager.getLaunchIntentForPackage(pkg)?.apply {
+                addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT or
+                        Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
+                )
+            }
+        }
+
+        return runCatching {
+            homeLauncherVisible = false
+            startActivity(mapsIntent)
+            if (resolvedFmIntent != null) {
+                mainHandler.postDelayed({
+                    runCatching { performGlobalAction(GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN) }
+                    mainHandler.postDelayed({
+                        runCatching { startActivity(resolvedFmIntent) }
+                    }, 460L)
+                }, 400L)
+            }
+            true
+        }.getOrDefault(false)
+    }
+
     fun launchSplitPair(pairIndex: Int = 0): Boolean {
         scheduleAutoPeekIfNeeded()
         val targetPair = displaySplitPairs.getOrNull(pairIndex)
@@ -687,7 +736,8 @@ class CarNavAccessibilityService : AccessibilityService() {
         // 1. Fixed, independent Clock + Road/Holiday HUD overlay window (never resized by bar thickness slider)
         val clockIsBottom = settings.clockPosition == ClockPosition.BOTTOM_LEFT ||
             settings.clockPosition == ClockPosition.BOTTOM_RIGHT
-        if (settings.showClock && !(shouldHideForKeyboard && clockIsBottom)) {
+        val hideClockForHome = homeLauncherVisible && settings.hideNavClockOnHome
+        if (settings.showClock && !hideClockForHome && !(shouldHideForKeyboard && clockIsBottom)) {
             val isLight = settings.themeMode == NavThemeMode.LIGHT_DAY
             val isTransparent = settings.isFullyTransparentBar()
             val clockTextColor = if (isLight && !isTransparent) Color.parseColor("#111827") else Color.parseColor("#F8FAFC")

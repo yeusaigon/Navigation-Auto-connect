@@ -29,9 +29,19 @@ class NavPreferencesStore(private val context: Context) {
         val LAUNCHER_AUTO_FILTER = booleanPreferencesKey("launcher_auto_filter")
         val LAUNCHER_HOME_APPS_CSV = stringPreferencesKey("launcher_home_apps_csv")
         val LAUNCHER_HOME_CUSTOMIZED = booleanPreferencesKey("launcher_home_customized")
+        val LAUNCHER_HOME_GRID_SPEC = stringPreferencesKey("launcher_home_grid_spec")
         val LAUNCHER_WIDGETS_SPEC = stringPreferencesKey("launcher_widgets_spec")
         val LAUNCHER_SHOWN_APPS_CSV = stringPreferencesKey("launcher_shown_apps_csv")
         val LAUNCHER_HIDDEN_APPS_CSV = stringPreferencesKey("launcher_hidden_apps_csv")
+        val HIDE_NAV_CLOCK_ON_HOME = booleanPreferencesKey("hide_nav_clock_on_home")
+        val LAUNCHER_WALLPAPER_MODE = stringPreferencesKey("launcher_wallpaper_mode")
+        val LAUNCHER_CUSTOM_WP_URI = stringPreferencesKey("launcher_custom_wp_uri")
+        val LAUNCHER_SHOW_LABELS = booleanPreferencesKey("launcher_show_labels")
+        val LAUNCHER_ZIN_COMPACT = booleanPreferencesKey("launcher_zin_compact")
+        val LAUNCHER_WEATHER_ENABLED = booleanPreferencesKey("launcher_weather_enabled")
+        val LAUNCHER_WEATHER_TWO_LEVEL = booleanPreferencesKey("launcher_weather_two_level")
+        val LAUNCHER_HOME_SC_ADDR = stringPreferencesKey("launcher_home_sc_addr")
+        val LAUNCHER_WORK_SC_ADDR = stringPreferencesKey("launcher_work_sc_addr")
         val SHOW_CLOCK = booleanPreferencesKey("show_clock")
         val CLOCK_POSITION = stringPreferencesKey("clock_position")
         val CLOCK_FLOATING_X = intPreferencesKey("clock_floating_x")
@@ -132,6 +142,11 @@ class NavPreferencesStore(private val context: Context) {
         parseCsv(prefs[Keys.LAUNCHER_HOME_APPS_CSV]) to (prefs[Keys.LAUNCHER_HOME_CUSTOMIZED] ?: false)
     }
 
+    val launcherHomeGridFlow: Flow<Pair<List<HomeAppPlacement>, Boolean>> = context.navDataStore.data.map { prefs ->
+        HomeLauncherPolicy.parseGrid(prefs[Keys.LAUNCHER_HOME_GRID_SPEC]) to
+            (prefs[Keys.LAUNCHER_HOME_CUSTOMIZED] ?: false)
+    }
+
     val launcherWidgetsFlow: Flow<List<LauncherWidgetEntry>> = context.navDataStore.data.map { prefs ->
         CarAppFilterPolicy.parseWidgets(prefs[Keys.LAUNCHER_WIDGETS_SPEC])
     }
@@ -208,6 +223,15 @@ class NavPreferencesStore(private val context: Context) {
     suspend fun saveLauncherHomeApps(packages: List<String>) {
         context.navDataStore.edit { prefs ->
             prefs[Keys.LAUNCHER_HOME_APPS_CSV] = packages.distinct().joinToString(",")
+            prefs[Keys.LAUNCHER_HOME_CUSTOMIZED] = true
+        }
+    }
+
+    suspend fun saveLauncherHomeGrid(items: List<HomeAppPlacement>) {
+        val clean = items.distinctBy { it.packageName }
+        context.navDataStore.edit { prefs ->
+            prefs[Keys.LAUNCHER_HOME_GRID_SPEC] = HomeLauncherPolicy.serializeGrid(clean)
+            prefs[Keys.LAUNCHER_HOME_APPS_CSV] = clean.joinToString(",") { it.packageName }
             prefs[Keys.LAUNCHER_HOME_CUSTOMIZED] = true
         }
     }
@@ -301,6 +325,15 @@ class NavPreferencesStore(private val context: Context) {
         prefs[Keys.SHOW_ALL_APPS] = next.showAllAppsButton
         prefs[Keys.ALL_APPS_BEHAVIOR] = next.allAppsBehavior.name
         prefs[Keys.LAUNCHER_AUTO_FILTER] = next.launcherAutoFilterCarApps
+        prefs[Keys.HIDE_NAV_CLOCK_ON_HOME] = next.hideNavClockOnHome
+        prefs[Keys.LAUNCHER_WALLPAPER_MODE] = next.launcherWallpaperMode.name
+        prefs[Keys.LAUNCHER_CUSTOM_WP_URI] = next.launcherCustomWallpaperUri
+        prefs[Keys.LAUNCHER_SHOW_LABELS] = next.launcherShowLabels
+        prefs[Keys.LAUNCHER_ZIN_COMPACT] = next.launcherZinCompactMenu
+        prefs[Keys.LAUNCHER_WEATHER_ENABLED] = next.launcherWeatherEnabled
+        prefs[Keys.LAUNCHER_WEATHER_TWO_LEVEL] = next.launcherWeatherTwoLevel
+        prefs[Keys.LAUNCHER_HOME_SC_ADDR] = next.launcherHomeShortcutAddress
+        prefs[Keys.LAUNCHER_WORK_SC_ADDR] = next.launcherWorkShortcutAddress
         prefs[Keys.SHOW_CLOCK] = next.showClock
         prefs[Keys.CLOCK_POSITION] = next.clockPosition.name
         prefs[Keys.CLOCK_FLOATING_X] = next.clockFloatingX
@@ -354,6 +387,15 @@ class NavPreferencesStore(private val context: Context) {
         showAllAppsButton = prefs[Keys.SHOW_ALL_APPS] ?: true,
         allAppsBehavior = enumOrDefault(prefs[Keys.ALL_APPS_BEHAVIOR], NavAllAppsBehavior.DEFAULT_LAUNCHER_FIRST),
         launcherAutoFilterCarApps = prefs[Keys.LAUNCHER_AUTO_FILTER] ?: true,
+        hideNavClockOnHome = prefs[Keys.HIDE_NAV_CLOCK_ON_HOME] ?: true,
+        launcherWallpaperMode = enumOrDefault(prefs[Keys.LAUNCHER_WALLPAPER_MODE], WallpaperMode.DYNAMIC_XL7),
+        launcherCustomWallpaperUri = prefs[Keys.LAUNCHER_CUSTOM_WP_URI].orEmpty(),
+        launcherShowLabels = prefs[Keys.LAUNCHER_SHOW_LABELS] ?: true,
+        launcherZinCompactMenu = prefs[Keys.LAUNCHER_ZIN_COMPACT] ?: true,
+        launcherWeatherEnabled = prefs[Keys.LAUNCHER_WEATHER_ENABLED] ?: true,
+        launcherWeatherTwoLevel = prefs[Keys.LAUNCHER_WEATHER_TWO_LEVEL] ?: true,
+        launcherHomeShortcutAddress = prefs[Keys.LAUNCHER_HOME_SC_ADDR].orEmpty(),
+        launcherWorkShortcutAddress = prefs[Keys.LAUNCHER_WORK_SC_ADDR].orEmpty(),
         showClock = prefs[Keys.SHOW_CLOCK] ?: true,
         clockPosition = enumOrDefault(prefs[Keys.CLOCK_POSITION], ClockPosition.BOTTOM_RIGHT),
         clockFloatingX = prefs[Keys.CLOCK_FLOATING_X] ?: 60,

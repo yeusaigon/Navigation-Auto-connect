@@ -102,9 +102,9 @@
     <string name="launcher_customize_short">Edit</string>
     <string name="launcher_done">Done</string>
     <string name="launcher_add_widget">+ Widget</string>
-    <string name="launcher_edit_home_apps">Left Apps</string>
+    <string name="launcher_edit_home_apps">+ App</string>
     <string name="launcher_pick_widget_title">Pick Android Widget for Home Screen</string>
-    <string name="launcher_pick_home_apps_title">Choose Left Dock Apps (max 5)</string>
+    <string name="launcher_pick_home_apps_title">Home Screen Apps (%1$d)</string>
     <string name="launcher_widget_error">Unable to bind widget on this head unit</string>
     <string name="drawer_auto_filter_on">Car apps: %1$d/%2$d</string>
     <string name="drawer_auto_filter_off">All: %1$d</string>
@@ -274,4 +274,26 @@
     <string name="clock_pos_top_left">Top Left</string>
     <string name="clock_pos_floating">Floating</string>
     <string name="update_check_failed">Check failed (%1$s) — Retry</string>
+    <string name="drawer_search_toggle">Search</string>
+    <string name="qm_pin_home">Pin to Home</string>
+    <string name="qm_unpin_home">Remove from Home</string>
+    <string name="qm_app_info">App Info</string>
+    <string name="qm_uninstall">Uninstall</string>
+    <string name="launcher_change_wallpaper">Wallpaper</string>
+    <string name="launcher_hide_labels">Hide names</string>
+    <string name="launcher_show_labels">Show names</string>
+    <string name="launcher_addresses_short">Home / Work</string>
+    <string name="shortcut_home">Home</string>
+    <string name="shortcut_work">Work</string>
+    <string name="shortcut_edit_hint">Long-press Home / Work (or open Edit) to set navigation addresses</string>
+    <string name="shortcut_dialog_title">Quick Navigation Addresses</string>
+    <string name="shortcut_home_label">Home address</string>
+    <string name="shortcut_work_label">Work address</string>
+    <string name="wp_dialog_title">Choose Home Wallpaper</string>
+    <string name="wp_mode_dynamic_xl7">XL7 Dynamic Art (4 phases)</string>
+    <string name="wp_mode_dynamic_xl7_desc">Dawn · Noon · Sunset · Starry Night with Sun arc, flying kite &amp; weather FX</string>
+    <string name="wp_mode_custom">Pick from Gallery / USB</string>
+    <string name="wp_mode_custom_desc" formatted="false">Shows 100% full image without cropping</string>
+    <string name="wp_mode_system">System Wallpaper</string>
+    <string name="wp_mode_system_desc">Preserve the head unit default wallpaper</string>
 </resources>

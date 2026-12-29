@@ -8,9 +8,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -162,6 +164,7 @@ class AllAppsActivity : ComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun CarAppDrawerOverlay(
     allApps: List<AppDrawerEntry>,
@@ -169,13 +172,19 @@ fun CarAppDrawerOverlay(
     manualShown: Set<String>,
     manualHidden: Set<String>,
     isEditFilterMode: Boolean,
+    homePinnedPackages: Set<String> = emptySet(),
     onToggleAutoFilter: (Boolean) -> Unit,
     onToggleEditFilter: () -> Unit,
     onToggleAppVisibility: (packageName: String, currentlyVisible: Boolean) -> Unit,
+    onToggleHomePin: ((String) -> Unit)? = null,
+    onOpenAppInfo: ((String) -> Unit)? = null,
+    onUninstallApp: ((String) -> Unit)? = null,
     onLaunchApp: (AppDrawerEntry) -> Unit,
     onDismiss: () -> Unit
 ) {
     var query by remember { mutableStateOf("") }
+    var searchExpanded by remember { mutableStateOf(false) }
+    var menuTarget by remember { mutableStateOf<AppDrawerEntry?>(null) }
     val filtered = remember(allApps, query, autoFilterEnabled, manualShown, manualHidden, isEditFilterMode) {
         val q = query.trim()
         allApps.filter { app ->
@@ -285,6 +294,54 @@ fun CarAppDrawerOverlay(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                         )
                     }
+                    Spacer(Modifier.weight(1f))
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (searchExpanded) Color(0x440284C7) else Color(0x22FFFFFF),
+                        border = BorderStroke(1.dp, if (searchExpanded) Color(0xFF38BDF8) else CockpitColors.SurfaceStroke),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable {
+                                searchExpanded = !searchExpanded
+                                if (!searchExpanded) query = ""
+                            }
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = stringResource(R.string.drawer_search_toggle),
+                                tint = if (searchExpanded) Color(0xFF7DD3FC) else Color.White,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.drawer_search_toggle),
+                                color = if (searchExpanded) Color(0xFF7DD3FC) else Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(CockpitColors.TonalButtonBg)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = stringResource(R.string.cd_close_drawer),
+                            tint = CockpitColors.TextPrimary
+                        )
+                    }
+                }
+
+                if (searchExpanded) {
+                    Spacer(Modifier.height(8.dp))
                     OutlinedTextField(
                         value = query,
                         onValueChange = { query = it },
@@ -302,6 +359,13 @@ fun CarAppDrawerOverlay(
                                 tint = CockpitColors.TextSecondary
                             )
                         },
+                        trailingIcon = if (query.isNotEmpty()) {
+                            {
+                                IconButton(onClick = { query = "" }) {
+                                    Icon(Icons.Rounded.Close, contentDescription = null, tint = CockpitColors.TextSecondary)
+                                }
+                            }
+                        } else null,
                         singleLine = true,
                         shape = RoundedCornerShape(14.dp),
                         colors = OutlinedTextFieldDefaults.colors(
@@ -312,24 +376,11 @@ fun CarAppDrawerOverlay(
                             focusedContainerColor = CockpitColors.SurfaceElevated,
                             unfocusedContainerColor = CockpitColors.SurfaceElevated
                         ),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.fillMaxWidth()
                     )
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(CockpitColors.TonalButtonBg)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = stringResource(R.string.cd_close_drawer),
-                            tint = CockpitColors.TextPrimary
-                        )
-                    }
                 }
 
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(10.dp))
 
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(columns),
@@ -353,13 +404,20 @@ fun CarAppDrawerOverlay(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(16.dp))
-                                .clickable {
-                                    if (isEditFilterMode) {
-                                        onToggleAppVisibility(app.packageName, currentlyVisible)
-                                    } else {
-                                        onLaunchApp(app)
+                                .combinedClickable(
+                                    onClick = {
+                                        if (isEditFilterMode) {
+                                            onToggleAppVisibility(app.packageName, currentlyVisible)
+                                        } else {
+                                            onLaunchApp(app)
+                                        }
+                                    },
+                                    onLongClick = {
+                                        if (!isEditFilterMode && (onToggleHomePin != null || onOpenAppInfo != null || onUninstallApp != null)) {
+                                            menuTarget = app
+                                        }
                                     }
-                                },
+                                ),
                             shape = RoundedCornerShape(16.dp),
                             color = when {
                                 isEditFilterMode && currentlyVisible -> Color(0x3310B981)
@@ -419,6 +477,15 @@ fun CarAppDrawerOverlay(
                                             )
                                         }
                                     }
+                                } else if (app.packageName in homePinnedPackages) {
+                                    Text(
+                                        text = "★",
+                                        color = Color(0xFFFBBF24),
+                                        fontSize = 12.sp,
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(6.dp)
+                                    )
                                 }
                             }
                         }
@@ -426,5 +493,112 @@ fun CarAppDrawerOverlay(
                 }
             }
         }
+    }
+
+    val activeMenu = menuTarget
+    if (activeMenu != null) {
+        AppQuickActionDialog(
+            appLabel = activeMenu.label,
+            isPinnedOnHome = activeMenu.packageName in homePinnedPackages,
+            onTogglePin = onToggleHomePin?.let { cb ->
+                {
+                    cb(activeMenu.packageName)
+                    menuTarget = null
+                }
+            },
+            onAppInfo = onOpenAppInfo?.let { cb ->
+                {
+                    cb(activeMenu.packageName)
+                    menuTarget = null
+                }
+            },
+            onUninstall = onUninstallApp?.let { cb ->
+                {
+                    cb(activeMenu.packageName)
+                    menuTarget = null
+                }
+            },
+            onDismiss = { menuTarget = null }
+        )
+    }
+}
+
+@Composable
+fun AppQuickActionDialog(
+    appLabel: String,
+    isPinnedOnHome: Boolean,
+    onTogglePin: (() -> Unit)?,
+    onAppInfo: (() -> Unit)?,
+    onUninstall: (() -> Unit)?,
+    onDismiss: () -> Unit
+) {
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = Color(0xF511151E),
+            border = BorderStroke(1.dp, CockpitColors.SurfaceStroke),
+            modifier = Modifier.fillMaxWidth(0.72f)
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = appLabel,
+                    color = Color(0xFF7DD3FC),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (onTogglePin != null) {
+                    QuickMenuRow(
+                        label = stringResource(
+                            if (isPinnedOnHome) R.string.qm_unpin_home else R.string.qm_pin_home
+                        ),
+                        accent = Color(0xFFFBBF24),
+                        onClick = onTogglePin
+                    )
+                }
+                if (onAppInfo != null) {
+                    QuickMenuRow(
+                        label = stringResource(R.string.qm_app_info),
+                        accent = Color(0xFF93C5FD),
+                        onClick = onAppInfo
+                    )
+                }
+                if (onUninstall != null) {
+                    QuickMenuRow(
+                        label = stringResource(R.string.qm_uninstall),
+                        accent = Color(0xFFF87171),
+                        onClick = onUninstall
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickMenuRow(
+    label: String,
+    accent: Color,
+    onClick: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = Color(0x1EFFFFFF),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Text(
+            text = label,
+            color = accent,
+            fontSize = 13.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp)
+        )
     }
 }

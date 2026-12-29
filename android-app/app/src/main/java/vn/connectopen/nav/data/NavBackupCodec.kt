@@ -37,6 +37,15 @@ object NavBackupCodec {
             put("showAllAppsButton", s.showAllAppsButton)
             put("allAppsBehavior", s.allAppsBehavior.name)
             put("launcherAutoFilterCarApps", s.launcherAutoFilterCarApps)
+            put("hideNavClockOnHome", s.hideNavClockOnHome)
+            put("launcherWallpaperMode", s.launcherWallpaperMode.name)
+            put("launcherCustomWallpaperUri", s.launcherCustomWallpaperUri)
+            put("launcherShowLabels", s.launcherShowLabels)
+            put("launcherZinCompactMenu", s.launcherZinCompactMenu)
+            put("launcherWeatherEnabled", s.launcherWeatherEnabled)
+            put("launcherWeatherTwoLevel", s.launcherWeatherTwoLevel)
+            put("launcherHomeShortcutAddress", s.launcherHomeShortcutAddress)
+            put("launcherWorkShortcutAddress", s.launcherWorkShortcutAddress)
             put("showClock", s.showClock)
             put("clockPosition", s.clockPosition.name)
             put("clockFloatingX", s.clockFloatingX)
@@ -123,6 +132,15 @@ object NavBackupCodec {
                 showAllAppsButton = sObj.optBoolean("showAllAppsButton", defaults.showAllAppsButton),
                 allAppsBehavior = enumOrDefault(sObj.optString("allAppsBehavior"), defaults.allAppsBehavior),
                 launcherAutoFilterCarApps = sObj.optBoolean("launcherAutoFilterCarApps", defaults.launcherAutoFilterCarApps),
+                hideNavClockOnHome = sObj.optBoolean("hideNavClockOnHome", defaults.hideNavClockOnHome),
+                launcherWallpaperMode = enumOrDefault(sObj.optString("launcherWallpaperMode"), defaults.launcherWallpaperMode),
+                launcherCustomWallpaperUri = sObj.optString("launcherCustomWallpaperUri", defaults.launcherCustomWallpaperUri),
+                launcherShowLabels = sObj.optBoolean("launcherShowLabels", defaults.launcherShowLabels),
+                launcherZinCompactMenu = sObj.optBoolean("launcherZinCompactMenu", defaults.launcherZinCompactMenu),
+                launcherWeatherEnabled = sObj.optBoolean("launcherWeatherEnabled", defaults.launcherWeatherEnabled),
+                launcherWeatherTwoLevel = sObj.optBoolean("launcherWeatherTwoLevel", defaults.launcherWeatherTwoLevel),
+                launcherHomeShortcutAddress = sObj.optString("launcherHomeShortcutAddress", defaults.launcherHomeShortcutAddress),
+                launcherWorkShortcutAddress = sObj.optString("launcherWorkShortcutAddress", defaults.launcherWorkShortcutAddress),
                 showClock = sObj.optBoolean("showClock", defaults.showClock),
                 clockPosition = enumOrDefault(sObj.optString("clockPosition"), defaults.clockPosition),
                 clockFloatingX = sObj.optInt("clockFloatingX", defaults.clockFloatingX),
@@ -172,7 +190,7 @@ object NavBackupCodec {
 
             val pinnedApps = readStringArray(root.optJSONArray("pinnedApps")).distinct().take(6)
             val autoHideApps = readStringArray(root.optJSONArray("autoHideApps")).distinct()
-            val launcherHomeApps = readStringArray(root.optJSONArray("launcherHomeApps")).distinct().take(6)
+            val launcherHomeApps = readStringArray(root.optJSONArray("launcherHomeApps")).distinct().take(32)
             val launcherShownApps = readStringArray(root.optJSONArray("launcherShownApps")).distinct()
             val launcherHiddenApps = readStringArray(root.optJSONArray("launcherHiddenApps")).distinct()
 

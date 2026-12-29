@@ -89,6 +89,14 @@ object NavServiceState {
         return activeService?.launchSplitPair(index) ?: false
     }
 
+    fun triggerSplitMapsNavigation(destinationQuery: String, fmPackage: String?): Boolean {
+        return activeService?.launchSplitMapsNavigation(destinationQuery, fmPackage) ?: false
+    }
+
+    fun setHomeLauncherVisible(visible: Boolean) {
+        activeService?.setHomeLauncherVisible(visible)
+    }
+
     fun triggerSpeakTimeNow(): Boolean {
         return activeService?.speakCurrentTimeNow() ?: false
     }

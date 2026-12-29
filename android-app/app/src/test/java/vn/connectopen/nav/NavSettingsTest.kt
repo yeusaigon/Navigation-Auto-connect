@@ -721,6 +721,76 @@ class NavSettingsTest {
     }
 
     @Test
+    fun `v21 HomeLauncherPolicy resolves day phases, 2-level locality, free 8x4 grid swap, and split maps uri`() {
+        assertEquals(vn.connectopen.nav.data.DayPhase.DAWN, vn.connectopen.nav.data.HomeLauncherPolicy.resolveDayPhase(6, 15))
+        assertEquals(vn.connectopen.nav.data.DayPhase.NOON, vn.connectopen.nav.data.HomeLauncherPolicy.resolveDayPhase(12, 0))
+        assertEquals(vn.connectopen.nav.data.DayPhase.SUNSET, vn.connectopen.nav.data.HomeLauncherPolicy.resolveDayPhase(17, 45))
+        assertEquals(vn.connectopen.nav.data.DayPhase.NIGHT, vn.connectopen.nav.data.HomeLauncherPolicy.resolveDayPhase(21, 30))
+        assertTrue(vn.connectopen.nav.data.HomeLauncherPolicy.isDarkDialForPhase(vn.connectopen.nav.data.DayPhase.NIGHT))
+        assertFalse(vn.connectopen.nav.data.HomeLauncherPolicy.isDarkDialForPhase(vn.connectopen.nav.data.DayPhase.NOON))
+
+        assertEquals(
+            "Phường Sài Gòn, TP. Hồ Chí Minh",
+            vn.connectopen.nav.data.HomeLauncherPolicy.formatTwoLevelLocality(
+                subLocality = "Phường Sài Gòn",
+                districtOrCity = null,
+                province = "Thành phố Hồ Chí Minh",
+                twoLevel = true
+            )
+        )
+        assertEquals(
+            "Đồng Nai",
+            vn.connectopen.nav.data.HomeLauncherPolicy.formatTwoLevelLocality(
+                subLocality = "Phường Trảng Dài",
+                districtOrCity = "Thành phố Biên Hòa",
+                province = "Tỉnh Đồng Nai",
+                twoLevel = false
+            )
+        )
+
+        val grid = listOf(
+            vn.connectopen.nav.data.HomeAppPlacement("com.a", 0, 0),
+            vn.connectopen.nav.data.HomeAppPlacement("com.b", 0, 1),
+            vn.connectopen.nav.data.HomeAppPlacement("com.c", 1, 0)
+        )
+        val swapped = vn.connectopen.nav.data.HomeLauncherPolicy.moveOrSwap(grid, "com.a", 0, 1)
+        assertEquals(1, swapped.first { it.packageName == "com.a" }.row)
+        assertEquals(0, swapped.first { it.packageName == "com.b" }.row)
+        val moved = vn.connectopen.nav.data.HomeLauncherPolicy.moveOrSwap(swapped, "com.c", 7, 2)
+        assertEquals(7, moved.first { it.packageName == "com.c" }.col)
+        assertEquals(2, moved.first { it.packageName == "com.c" }.row)
+
+        val roundTrip = vn.connectopen.nav.data.HomeLauncherPolicy.parseGrid(
+            vn.connectopen.nav.data.HomeLauncherPolicy.serializeGrid(moved)
+        )
+        assertEquals(moved, roundTrip)
+
+        val nextFree = vn.connectopen.nav.data.HomeLauncherPolicy.findNextFreeCell(moved)
+        assertNotNull(nextFree)
+        assertEquals(0, nextFree?.first)
+        assertEquals(2, nextFree?.second)
+
+        assertTrue(
+            vn.connectopen.nav.data.HomeLauncherPolicy.buildGoogleMapsNavUri("Trường ĐH Công nghiệp TP.HCM")
+                .startsWith("google.navigation:q=")
+        )
+        assertEquals(
+            "vn.personal.vohradio",
+            vn.connectopen.nav.data.HomeLauncherPolicy.findBestFmPackage(
+                listOf("com.google.android.apps.maps", "vn.personal.vohradio")
+            )
+        )
+        assertEquals(
+            vn.connectopen.nav.data.WeatherEffect.RAIN,
+            vn.connectopen.nav.data.HomeLauncherPolicy.weatherEffectFromWmoCode(61).first
+        )
+        assertEquals(
+            vn.connectopen.nav.data.WeatherEffect.STORM,
+            vn.connectopen.nav.data.HomeLauncherPolicy.weatherEffectFromWmoCode(95).first
+        )
+    }
+
+    @Test
     fun `slim edge handle applies only when collapsed and docked to an edge`() {
         assertTrue(NavSettings(dockEdge = NavDockEdge.BOTTOM, isCollapsed = true).shouldUseSlimEdgeHandle())
         assertFalse(NavSettings(dockEdge = NavDockEdge.FLOATING, isCollapsed = true).shouldUseSlimEdgeHandle())

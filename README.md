@@ -1,6 +1,23 @@
 # Nav Connect (`vn.connectopen.nav`)
 
-Thanh điều hướng buồng lái trong suốt `0%` & **Car Launcher tích hợp** dành cho **đầu màn hình Android trên xe hơi**, thuộc hệ sinh thái **Connect Open** (`Phan Minh Trí`).
+Thanh điều hướng buồng lái trong suốt `0%` & **Car Launcher động XL7** dành cho **đầu màn hình Android trên xe hơi**, thuộc hệ sinh thái **Connect Open** (`Phan Minh Trí`).
+
+## Tính năng nổi bật (`v21` — Build 21)
+- **Hình nền động 4 khung giờ `XE XL7 · MINH TRÍ` (tỷ lệ `16:9` dùng 100% không crop):**
+  - Tự động chuyển mượt giữa **Bình minh (`05:00–08:29`) · Ban trưa (`08:30–16:29`) · Hoàng hôn (`16:30–18:59`) · Đêm sao trăng lưỡi liềm (`19:00–04:59`)** với typography nghệ thuật thả nổi không hộp trắng; 4 ảnh WebP chỉ tốn `~69 KB` trong APK.
+  - Dễ dàng đổi sang **Ảnh Thư viện/USB (`100%` không crop)** hoặc **Hình nền gốc của đầu Android** ngay trong nút **`Hình nền`** (chế độ `Sửa`).
+- **Hiệu ứng bầu trời `Canvas` siêu nhẹ (tự dừng 0% CPU khi rời Trang chủ):**
+  - **Ông Mặt trời di chuyển theo đường vòng cung giờ thực**, **cánh diều đỏ 2 mặt bay lượn + đuôi ruy-băng** nối xuống tay hai em bé, và **hiệu ứng thời tiết động** (`☀️ Nắng`, `⛅ Nhiều mây`, `🌧 Mưa`, `⛈ Giông`).
+- **Đồng hồ kim tròn 12 số chính giữa & Tự ẩn đồng hồ thanh đáy:**
+  - Đặt **`AnalogCarDialClock`** (`144dp`, đủ 12 con số `1..12`, kim giờ/phút/giây, ngày `T3 29/12`, tự đổi mặt **Sáng/Đêm**) ngay trung tâm màn hình.
+  - Khi ở **Trang chủ**, **đồng hồ `30sp` ở thanh điều hướng tự động ẩn** để tránh trùng lặp; mở Google Maps/YouTube/FM là **tự hiện lại ngay**.
+- **Thời tiết tải trễ sau cùng & địa danh 2 cấp tự nhiên (không nền, không bo tròn):**
+  - Mở Launcher `0 ms` **không chờ mạng**; đợi hệ thống ổn định (`10 giây`) **và** có mạng thật mới gọi ngầm Open-Meteo (cache `30 phút`), hiển thị 2 dòng tự nhiên kèm địa danh **2 cấp / Tỉnh–Thành** (`Phường Sài Gòn, TP. Hồ Chí Minh` hoặc `Đồng Nai`).
+- **2 nút lối tắt dễ thương `🏠 Về nhà` & `🏢 Cơ quan`:**
+  - Bấm 1 chạm mở ngay **Google Maps dẫn đường** chia đôi màn hình kèm **FM Connect** (nhấn giữ hoặc vào `Sửa → Nhà / CQ` để lưu địa chỉ).
+- **Lưới tự do `8×4` kéo thả trực tiếp & 7 tiện ích Launcher cơ bản:**
+  - Không còn giới hạn 5 app cột trái; kéo thả trực tiếp để dời hoặc **hoán đổi vị trí** (bỏ mũi tên `▲/▼`).
+  - Có **Menu nhấn giữ icon** (*Ghim/Bỏ ghim · Thông tin ứng dụng · Gỡ cài đặt*), **Tự làm mới khi cài/gỡ app**, **Vuốt lên vùng trống mở Ngăn kéo**, **Chế độ Zin `⋮`**, **Ẩn/Hiện tên app**, và nút **`Tìm`** thu gọn trong Ngăn kéo.
 
 ## Tính năng nổi bật (`v20` — Build 20)
 - **Car Launcher tích hợp thay thế Nova Launcher (`CarLauncherActivity`):**
