@@ -64,11 +64,13 @@ import kotlinx.coroutines.withContext
 import vn.connectopen.nav.AllAppsActivity
 import vn.connectopen.nav.MainActivity
 import vn.connectopen.nav.R
+import vn.connectopen.nav.data.AccurateClockSync
 import vn.connectopen.nav.data.ClockCyclePolicy
 import vn.connectopen.nav.data.DrivingFatiguePolicy
 import vn.connectopen.nav.data.HolidayCalendarPolicy
 import vn.connectopen.nav.data.HolidayEmblem
 import vn.connectopen.nav.data.NavAction
+import vn.connectopen.nav.data.TimeAnchor
 import vn.connectopen.nav.data.NavAllAppsBehavior
 import vn.connectopen.nav.data.NavBarAlignment
 import vn.connectopen.nav.data.NavBarStyle
@@ -90,6 +92,7 @@ import vn.connectopen.nav.data.TopBannerMode
 import vn.connectopen.nav.data.TopBannerSlotType
 import java.util.Calendar
 import java.util.Locale
+import java.util.TimeZone
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -150,6 +153,9 @@ class CarNavAccessibilityService : AccessibilityService() {
     private var preferHolidayPhase: Boolean = false
     private var lastRenderedKey: RenderKey? = null
     private var lastSpokenHalfHourSlot: String? = null
+    private var lastDisplayedMinuteBucket: Long = -1L
+    private var lastClockSyncElapsedMs: Long = 0L
+    private var isClockSyncing: Boolean = false
     private var timeTickRegistered: Boolean = false
     private var locationListener: LocationListener? = null
     private var locationListening: Boolean = false
@@ -161,8 +167,15 @@ class CarNavAccessibilityService : AccessibilityService() {
 
     private val timeTickReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action == Intent.ACTION_TIME_TICK) {
-                onMinuteTick()
+            when (intent?.action) {
+                Intent.ACTION_TIME_TICK -> onMinuteTick()
+                Intent.ACTION_TIME_CHANGED,
+                Intent.ACTION_TIMEZONE_CHANGED -> {
+                    refreshActiveClockBlock(animateTopSwap = false)
+                    if (currentSettings.autoSyncClock) {
+                        syncClockAsync(force = true)
+                    }
+                }
             }
         }
     }
@@ -190,6 +203,7 @@ class CarNavAccessibilityService : AccessibilityService() {
         NavServiceState.attach(this)
         NavKeepAliveService.start(applicationContext)
         registerTimeTickReceiver()
+        syncClockAsync(force = false)
 
         observerJob?.cancel()
         observerJob = serviceScope.launch {
@@ -1753,7 +1767,13 @@ class CarNavAccessibilityService : AccessibilityService() {
             override fun run() {
                 if (activeClockTimeView == null) return
                 colonVisible = !colonVisible
-                updateClockTimeColonOnly()
+                val displayNow = resolveDisplayNowMs()
+                val minuteBucket = displayNow / 60_000L
+                if (minuteBucket != lastDisplayedMinuteBucket) {
+                    refreshActiveClockBlock(animateTopSwap = false)
+                } else {
+                    updateClockTimeColonOnly(displayNow)
+                }
                 mainHandler.postDelayed(this, 650L)
             }
         }
@@ -1763,7 +1783,7 @@ class CarNavAccessibilityService : AccessibilityService() {
         val flipTask = object : Runnable {
             override fun run() {
                 if (activeTierTopRow == null) return
-                val nowMs = System.currentTimeMillis()
+                val nowMs = resolveDisplayNowMs()
                 val holiday = HolidayCalendarPolicy.todayHoliday(nowMs)
                 if (currentSettings.topBannerMode == TopBannerMode.SMART_AUTO &&
                     !currentRoadLabel.isNullOrBlank() &&
@@ -1796,19 +1816,62 @@ class CarNavAccessibilityService : AccessibilityService() {
         return wrapper
     }
 
+    private fun resolveDisplayNowMs(): Long {
+        val sysNow = System.currentTimeMillis()
+        return if (currentSettings.autoSyncClock) {
+            AccurateClockSync.resolveNowMs(NavServiceState.getTimeAnchor(), SystemClock.elapsedRealtime(), sysNow)
+        } else {
+            sysNow
+        }
+    }
+
+    private fun resolveDisplayTimeZone(): TimeZone =
+        ClockCyclePolicy.resolveTimeZone(
+            mode = currentSettings.clockTimeZoneMode,
+            countryCode = NavServiceState.getDetectedCountryCode(),
+            isVietnameseLocale = Locale.getDefault().language == "vi"
+        )
+
+    fun syncClockAsync(force: Boolean) {
+        if (!currentSettings.autoSyncClock) return
+        val elapsedNow = SystemClock.elapsedRealtime()
+        val currentAnchor = NavServiceState.getTimeAnchor()
+        val ageMs = elapsedNow - lastClockSyncElapsedMs
+        val needsResync = force ||
+            currentAnchor == null ||
+            currentAnchor.source == "GPS" ||
+            ageMs >= 6 * 3_600_000L
+        if (!needsResync || isClockSyncing) return
+
+        isClockSyncing = true
+        lastClockSyncElapsedMs = elapsedNow
+        serviceScope.launch(Dispatchers.IO) {
+            val anchor = AccurateClockSync.syncBestEffort { SystemClock.elapsedRealtime() }
+            isClockSyncing = false
+            if (anchor != null) {
+                NavServiceState.setTimeAnchor(anchor)
+                withContext(Dispatchers.Main.immediate) {
+                    refreshActiveClockBlock(animateTopSwap = false)
+                }
+            }
+        }
+    }
+
     private fun refreshActiveClockBlock(animateTopSwap: Boolean) {
         val timeView = activeClockTimeView ?: return
         val dateView = activeClockDateView ?: return
-        val nowMs = System.currentTimeMillis()
+        val nowMs = resolveDisplayNowMs()
+        val tz = resolveDisplayTimeZone()
         val isEnglish = Locale.getDefault().language == "en"
+        lastDisplayedMinuteBucket = nowMs / 60_000L
 
         updateClockTimeColonOnly(nowMs)
         dateView.text = if (currentSettings.isVerticalBar()) {
-            ClockCyclePolicy.formatCompactDate(nowMs)
+            ClockCyclePolicy.formatCompactDate(nowMs, tz)
         } else {
-            ClockCyclePolicy.formatWeekdayDate(nowMs, isEnglish)
+            ClockCyclePolicy.formatWeekdayDate(nowMs, isEnglish, tz)
         }
-        val dayCategory = ClockCyclePolicy.weekdayColorCategory(nowMs)
+        val dayCategory = ClockCyclePolicy.weekdayColorCategory(nowMs, tz)
         dateView.setTextColor(ClockCyclePolicy.weekdayColorHex(dayCategory))
 
         val tierTop = activeTierTopRow ?: return
@@ -1931,9 +1994,14 @@ class CarNavAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun updateClockTimeColonOnly(nowMs: Long = System.currentTimeMillis()) {
+    private fun updateClockTimeColonOnly(nowMs: Long = resolveDisplayNowMs()) {
         val timeView = activeClockTimeView ?: return
-        val formatted = ClockCyclePolicy.formatDigitalTime(nowMs)
+        val tz = resolveDisplayTimeZone()
+        val formatted = ClockCyclePolicy.formatDigitalTime(
+            nowMs = nowMs,
+            use24Hour = currentSettings.use24HourFormat,
+            timeZone = tz
+        )
         val colonIdx = formatted.indexOf(':')
         if (colonIdx < 0 || colonVisible) {
             timeView.text = formatted
@@ -2352,7 +2420,11 @@ class CarNavAccessibilityService : AccessibilityService() {
     private fun registerTimeTickReceiver() {
         if (timeTickRegistered) return
         runCatching {
-            val filter = IntentFilter(Intent.ACTION_TIME_TICK)
+            val filter = IntentFilter().apply {
+                addAction(Intent.ACTION_TIME_TICK)
+                addAction(Intent.ACTION_TIME_CHANGED)
+                addAction(Intent.ACTION_TIMEZONE_CHANGED)
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 registerReceiver(timeTickReceiver, filter, RECEIVER_NOT_EXPORTED)
             } else {
@@ -2369,8 +2441,11 @@ class CarNavAccessibilityService : AccessibilityService() {
     }
 
     private fun onMinuteTick() {
+        if (currentSettings.autoSyncClock) {
+            syncClockAsync(force = false)
+        }
         refreshActiveClockBlock(animateTopSwap = false)
-        val nowMs = System.currentTimeMillis()
+        val nowMs = resolveDisplayNowMs()
         if (currentSettings.halfHourVoiceChime) {
             val (minute, slotKey) = SpeechTimePolicy.currentSlotKey(nowMs)
             if (SpeechTimePolicy.shouldSpeakHalfHour(minute, slotKey, lastSpokenHalfHourSlot)) {
@@ -2417,7 +2492,8 @@ class CarNavAccessibilityService : AccessibilityService() {
     }
 
     fun speakCurrentTimeNow(): Boolean {
-        val now = Calendar.getInstance()
+        val nowMs = resolveDisplayNowMs()
+        val now = Calendar.getInstance(resolveDisplayTimeZone()).apply { timeInMillis = nowMs }
         val hour = now.get(Calendar.HOUR_OF_DAY)
         val minute = now.get(Calendar.MINUTE)
         val isEnglish = Locale.getDefault().language == "en"
@@ -2562,7 +2638,24 @@ class CarNavAccessibilityService : AccessibilityService() {
     }
 
     private fun handleLocationUpdate(location: Location, force: Boolean) {
-        val nowMs = System.currentTimeMillis()
+        val nowMs = resolveDisplayNowMs()
+        if (location.latitude in 8.0..23.6 && location.longitude in 102.0..109.6) {
+            NavServiceState.updateDetectedCountryCode("VN")
+        }
+        if (currentSettings.autoSyncClock &&
+            NavServiceState.getTimeAnchor() == null &&
+            location.provider == LocationManager.GPS_PROVIDER &&
+            AccurateClockSync.isReasonableUtcEpoch(location.time)
+        ) {
+            NavServiceState.setTimeAnchor(
+                TimeAnchor(
+                    serverEpochMs = location.time,
+                    elapsedRealtimeMs = SystemClock.elapsedRealtime(),
+                    source = "GPS"
+                )
+            )
+            refreshActiveClockBlock(animateTopSwap = false)
+        }
         if (!force && currentSettings.drivingFatigueReminderEnabled) {
             drivingSession = DrivingFatiguePolicy.onLocationSample(
                 state = drivingSession,

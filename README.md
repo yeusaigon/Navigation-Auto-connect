@@ -2,7 +2,11 @@
 
 Thanh điều hướng buồng lái trong suốt `0%` dành cho **đầu màn hình Android trên xe hơi**, thuộc hệ sinh thái **Connect Open** (`Phan Minh Trí`).
 
-## Tính năng nổi bật (`v13` — Build 13)
+## Tính năng nổi bật (`v14` — Build 14)
+- **Đồng hồ 24h & Tự đồng bộ giờ chuẩn (NTP / HTTPS Date / GPS):**
+  - Mặc định hiển thị định dạng **24 giờ (`20:51`)** và tự lấy giờ chuẩn từ `time.google.com` / `time.cloudflare.com` / `pool.ntp.org`, HTTPS `Date` và vệ tinh GPS (kèm tự chỉnh múi giờ Việt Nam `GMT+7` khi đầu xe bị đặt sai múi giờ) giúp đồng hồ luôn chính xác tuyệt đối dù đầu xe sai giờ hay lệch AM/PM.
+- **Bộ kiểm tra cập nhật GitHub 2 tầng không giới hạn:**
+  - Tự kiểm tra lại khi mở ứng dụng, bật hộp thoại thông báo ngay khi có bản mới, có đường dự phòng qua `releases/latest` nếu GitHub API bị giới hạn `403`, và phân biệt rõ lỗi kết nối mạng với trạng thái đã mới nhất.
 - **Bộ 4 tính năng an toàn & tiện ích lái xe thông minh mới:**
   - **Tự ẩn thanh theo ứng dụng (Camera 360 / Camera lùi):** Thanh tự ẩn tức thì khi mở app đã chọn và tự hiện lại ngay khi thoát, không che vạch căn lề.
   - **Tự mở Cặp chia đôi 1 khi nổ máy xe:** Tự bật sẵn **Cặp 1** (vd Bản đồ + YouTube/FM) sau thời gian chờ ổn định `3–20 giây` mỗi lần khởi động đầu xe.

@@ -232,4 +232,18 @@
     <string name="toast_backup_exported">Configuration backup exported successfully</string>
     <string name="toast_backup_imported">Configuration restored successfully</string>
     <string name="toast_backup_failed">Invalid or unreadable backup file</string>
+
+    <string name="label_clock_format">Time format</string>
+    <string name="clock_24h">24-hour (20:51)</string>
+    <string name="clock_12h">12-hour (08:51)</string>
+    <string name="toggle_auto_sync_clock">Auto-sync accurate time (NTP / GPS)</string>
+    <string name="hint_auto_sync_clock">Keeps the clock accurate even when the car head unit clock drifts or flips AM/PM</string>
+    <string name="clock_sync_ok">Synced accurately (%1$s): %2$s</string>
+    <string name="clock_sync_pending">Waiting for network or GPS time sync…</string>
+    <string name="btn_sync_clock_now">Sync now</string>
+    <string name="label_clock_tz">Time zone</string>
+    <string name="tz_smart_vn">Smart Auto (VN)</string>
+    <string name="tz_gmt7">Lock GMT+7</string>
+    <string name="tz_system">Head unit</string>
+    <string name="update_check_failed">Check failed (%1$s) — Retry</string>
 </resources>

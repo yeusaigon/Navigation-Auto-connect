@@ -33,6 +33,9 @@ object NavBackupCodec {
             put("showAllAppsButton", s.showAllAppsButton)
             put("allAppsBehavior", s.allAppsBehavior.name)
             put("showClock", s.showClock)
+            put("use24HourFormat", s.use24HourFormat)
+            put("autoSyncClock", s.autoSyncClock)
+            put("clockTimeZoneMode", s.clockTimeZoneMode.name)
             put("topBannerMode", s.topBannerMode.name)
             put("clockFlipIntervalSec", s.clockFlipIntervalSec)
             put("halfHourVoiceChime", s.halfHourVoiceChime)
@@ -107,6 +110,9 @@ object NavBackupCodec {
                 showAllAppsButton = sObj.optBoolean("showAllAppsButton", defaults.showAllAppsButton),
                 allAppsBehavior = enumOrDefault(sObj.optString("allAppsBehavior"), defaults.allAppsBehavior),
                 showClock = sObj.optBoolean("showClock", defaults.showClock),
+                use24HourFormat = sObj.optBoolean("use24HourFormat", defaults.use24HourFormat),
+                autoSyncClock = sObj.optBoolean("autoSyncClock", defaults.autoSyncClock),
+                clockTimeZoneMode = enumOrDefault(sObj.optString("clockTimeZoneMode"), defaults.clockTimeZoneMode),
                 topBannerMode = enumOrDefault(sObj.optString("topBannerMode"), defaults.topBannerMode),
                 clockFlipIntervalSec = sObj.optInt("clockFlipIntervalSec", defaults.clockFlipIntervalSec),
                 halfHourVoiceChime = sObj.optBoolean("halfHourVoiceChime", defaults.halfHourVoiceChime),

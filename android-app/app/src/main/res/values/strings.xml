@@ -232,4 +232,18 @@
     <string name="toast_backup_exported">Đã xuất tệp sao lưu cấu hình thành công</string>
     <string name="toast_backup_imported">Đã khôi phục toàn bộ cấu hình thành công</string>
     <string name="toast_backup_failed">Tệp sao lưu không hợp lệ hoặc không đọc được</string>
+
+    <string name="label_clock_format">Định dạng giờ</string>
+    <string name="clock_24h">24 giờ (20:51)</string>
+    <string name="clock_12h">12 giờ (08:51)</string>
+    <string name="toggle_auto_sync_clock">Tự động lấy giờ chuẩn (NTP / GPS)</string>
+    <string name="hint_auto_sync_clock">Luôn hiển thị đúng giờ dù đồng hồ đầu xe bị lệch giờ hoặc sai AM/PM</string>
+    <string name="clock_sync_ok">Đã đồng bộ chuẩn (%1$s): %2$s</string>
+    <string name="clock_sync_pending">Đang chờ đồng bộ giờ chuẩn…</string>
+    <string name="btn_sync_clock_now">Đồng bộ ngay</string>
+    <string name="label_clock_tz">Múi giờ hiển thị</string>
+    <string name="tz_smart_vn">Tự động chuẩn (VN)</string>
+    <string name="tz_gmt7">Khóa GMT+7</string>
+    <string name="tz_system">Theo đầu xe</string>
+    <string name="update_check_failed">Không kiểm tra được (%1$s) — Thử lại</string>
 </resources>

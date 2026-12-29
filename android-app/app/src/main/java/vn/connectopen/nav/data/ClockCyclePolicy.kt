@@ -4,6 +4,13 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
+
+enum class ClockTimeZoneMode {
+    SMART_VIETNAM_AUTO,
+    SYSTEM_DEFAULT,
+    VIETNAM_GMT7
+}
 
 enum class TopBannerMode {
     SMART_AUTO,
@@ -41,16 +48,55 @@ data class TopBannerRenderState(
  */
 object ClockCyclePolicy {
 
-    fun formatDigitalTime(nowMs: Long): String =
-        SimpleDateFormat("HH:mm", Locale.US).format(Date(nowMs))
+    fun resolveTimeZone(
+        mode: ClockTimeZoneMode,
+        countryCode: String? = null,
+        isVietnameseLocale: Boolean = Locale.getDefault().language == "vi"
+    ): TimeZone {
+        val vnTz = TimeZone.getTimeZone("Asia/Ho_Chi_Minh")
+        return when (mode) {
+            ClockTimeZoneMode.VIETNAM_GMT7 -> vnTz
+            ClockTimeZoneMode.SYSTEM_DEFAULT -> TimeZone.getDefault()
+            ClockTimeZoneMode.SMART_VIETNAM_AUTO -> {
+                val sys = TimeZone.getDefault()
+                when {
+                    countryCode.equals("VN", ignoreCase = true) -> vnTz
+                    // Many car head units default to UTC+0 or China UTC+8 while user runs Vietnamese locale
+                    isVietnameseLocale && (sys.rawOffset == 0 || sys.rawOffset == 8 * 3_600_000) -> vnTz
+                    else -> sys
+                }
+            }
+        }
+    }
 
-    fun formatCompactDate(nowMs: Long): String =
-        SimpleDateFormat("dd/MM", Locale.US).format(Date(nowMs))
+    fun formatDigitalTime(
+        nowMs: Long,
+        use24Hour: Boolean = true,
+        timeZone: TimeZone = TimeZone.getDefault()
+    ): String {
+        val pattern = if (use24Hour) "HH:mm" else "hh:mm"
+        return SimpleDateFormat(pattern, Locale.US).apply {
+            this.timeZone = timeZone
+        }.format(Date(nowMs))
+    }
 
-    fun formatWeekdayDate(nowMs: Long, isEnglish: Boolean): String {
-        val cal = Calendar.getInstance().apply { timeInMillis = nowMs }
+    fun formatCompactDate(
+        nowMs: Long,
+        timeZone: TimeZone = TimeZone.getDefault()
+    ): String = SimpleDateFormat("dd/MM", Locale.US).apply {
+        this.timeZone = timeZone
+    }.format(Date(nowMs))
+
+    fun formatWeekdayDate(
+        nowMs: Long,
+        isEnglish: Boolean,
+        timeZone: TimeZone = TimeZone.getDefault()
+    ): String {
+        val cal = Calendar.getInstance(timeZone).apply { timeInMillis = nowMs }
         val dayPrefix = weekdayPrefix(cal.get(Calendar.DAY_OF_WEEK), isEnglish)
-        val ddMm = SimpleDateFormat("dd/MM", Locale.US).format(Date(nowMs))
+        val ddMm = SimpleDateFormat("dd/MM", Locale.US).apply {
+            this.timeZone = timeZone
+        }.format(Date(nowMs))
         return "$dayPrefix $ddMm"
     }
 
@@ -76,8 +122,11 @@ object ClockCyclePolicy {
         }
     }
 
-    fun weekdayColorCategory(nowMs: Long): WeekdayColorCategory {
-        val cal = Calendar.getInstance().apply { timeInMillis = nowMs }
+    fun weekdayColorCategory(
+        nowMs: Long,
+        timeZone: TimeZone = TimeZone.getDefault()
+    ): WeekdayColorCategory {
+        val cal = Calendar.getInstance(timeZone).apply { timeInMillis = nowMs }
         return weekdayColorCategoryForDay(cal.get(Calendar.DAY_OF_WEEK))
     }
 

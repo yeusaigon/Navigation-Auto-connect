@@ -27,6 +27,9 @@ class NavPreferencesStore(private val context: Context) {
         val SHOW_ALL_APPS = booleanPreferencesKey("show_all_apps")
         val ALL_APPS_BEHAVIOR = stringPreferencesKey("all_apps_behavior")
         val SHOW_CLOCK = booleanPreferencesKey("show_clock")
+        val USE_24H_FORMAT = booleanPreferencesKey("use_24h_format")
+        val AUTO_SYNC_CLOCK = booleanPreferencesKey("auto_sync_clock")
+        val CLOCK_TZ_MODE = stringPreferencesKey("clock_tz_mode")
         val TOP_BANNER_MODE = stringPreferencesKey("top_banner_mode")
         val CLOCK_FLIP_SEC = intPreferencesKey("clock_flip_sec")
         val HALF_HOUR_VOICE_CHIME = booleanPreferencesKey("half_hour_voice_chime")
@@ -247,6 +250,9 @@ class NavPreferencesStore(private val context: Context) {
         prefs[Keys.SHOW_ALL_APPS] = next.showAllAppsButton
         prefs[Keys.ALL_APPS_BEHAVIOR] = next.allAppsBehavior.name
         prefs[Keys.SHOW_CLOCK] = next.showClock
+        prefs[Keys.USE_24H_FORMAT] = next.use24HourFormat
+        prefs[Keys.AUTO_SYNC_CLOCK] = next.autoSyncClock
+        prefs[Keys.CLOCK_TZ_MODE] = next.clockTimeZoneMode.name
         prefs[Keys.TOP_BANNER_MODE] = next.topBannerMode.name
         prefs[Keys.CLOCK_FLIP_SEC] = next.clockFlipIntervalSec
         prefs[Keys.HALF_HOUR_VOICE_CHIME] = next.halfHourVoiceChime
@@ -292,6 +298,9 @@ class NavPreferencesStore(private val context: Context) {
         showAllAppsButton = prefs[Keys.SHOW_ALL_APPS] ?: true,
         allAppsBehavior = enumOrDefault(prefs[Keys.ALL_APPS_BEHAVIOR], NavAllAppsBehavior.DEFAULT_LAUNCHER_FIRST),
         showClock = prefs[Keys.SHOW_CLOCK] ?: true,
+        use24HourFormat = prefs[Keys.USE_24H_FORMAT] ?: true,
+        autoSyncClock = prefs[Keys.AUTO_SYNC_CLOCK] ?: true,
+        clockTimeZoneMode = enumOrDefault(prefs[Keys.CLOCK_TZ_MODE], ClockTimeZoneMode.SMART_VIETNAM_AUTO),
         topBannerMode = enumOrDefault(prefs[Keys.TOP_BANNER_MODE], TopBannerMode.SMART_AUTO),
         clockFlipIntervalSec = prefs[Keys.CLOCK_FLIP_SEC] ?: NavSettings.DEFAULT_CLOCK_FLIP_SEC,
         halfHourVoiceChime = prefs[Keys.HALF_HOUR_VOICE_CHIME] ?: true,

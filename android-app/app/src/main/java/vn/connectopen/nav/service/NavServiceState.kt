@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import vn.connectopen.nav.data.NavAction
+import vn.connectopen.nav.data.TimeAnchor
 
 object NavServiceState {
     private val _isServiceConnected = MutableStateFlow(false)
@@ -18,8 +19,14 @@ object NavServiceState {
     private val _drivingContinuousMinutes = MutableStateFlow(0)
     val drivingContinuousMinutes: StateFlow<Int> = _drivingContinuousMinutes.asStateFlow()
 
+    private val _accurateTimeAnchor = MutableStateFlow<TimeAnchor?>(null)
+    val accurateTimeAnchor: StateFlow<TimeAnchor?> = _accurateTimeAnchor.asStateFlow()
+
     @Volatile
     private var bootBroadcastReceived: Boolean = false
+
+    @Volatile
+    private var detectedCountryCode: String? = null
 
     @Volatile
     private var activeService: CarNavAccessibilityService? = null
@@ -37,6 +44,24 @@ object NavServiceState {
 
     fun updateDrivingMinutes(minutes: Int) {
         _drivingContinuousMinutes.value = minutes.coerceAtLeast(0)
+    }
+
+    fun setTimeAnchor(anchor: TimeAnchor?) {
+        _accurateTimeAnchor.value = anchor
+    }
+
+    fun getTimeAnchor(): TimeAnchor? = _accurateTimeAnchor.value
+
+    fun updateDetectedCountryCode(code: String?) {
+        if (!code.isNullOrBlank()) {
+            detectedCountryCode = code
+        }
+    }
+
+    fun getDetectedCountryCode(): String? = detectedCountryCode
+
+    fun triggerClockSyncNow() {
+        activeService?.syncClockAsync(force = true)
     }
 
     fun attach(service: CarNavAccessibilityService) {

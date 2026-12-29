@@ -6,7 +6,9 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import vn.connectopen.nav.data.AccurateClockSync
 import vn.connectopen.nav.data.ClockCyclePolicy
+import vn.connectopen.nav.data.ClockTimeZoneMode
 import vn.connectopen.nav.data.DrivingFatiguePolicy
 import vn.connectopen.nav.data.GitHubUpdateChecker
 import vn.connectopen.nav.data.HolidayCalendarPolicy
@@ -30,10 +32,12 @@ import vn.connectopen.nav.data.RecentAppsPolicy
 import vn.connectopen.nav.data.RoadLocationFormatter
 import vn.connectopen.nav.data.SpeechTimePolicy
 import vn.connectopen.nav.data.SplitAppPair
+import vn.connectopen.nav.data.TimeAnchor
 import vn.connectopen.nav.data.TopBannerMode
 import vn.connectopen.nav.data.TopBannerSlotType
 import vn.connectopen.nav.data.WeekdayColorCategory
 import java.util.Calendar
+import java.util.TimeZone
 
 class NavSettingsTest {
 
@@ -84,6 +88,9 @@ class NavSettingsTest {
         assertEquals(8, settings.bootLaunchDelaySec)
         assertTrue(settings.drivingFatigueReminderEnabled)
         assertEquals(120, settings.drivingFatigueMinutes)
+        assertTrue(settings.use24HourFormat)
+        assertTrue(settings.autoSyncClock)
+        assertEquals(ClockTimeZoneMode.SMART_VIETNAM_AUTO, settings.clockTimeZoneMode)
         assertEquals(NavQuickAppsMode.PINNED, settings.quickAppsMode)
         assertTrue(settings.splitPairEnabled)
         assertEquals(NavSplitPairShortcutPosition.NEAR_QUICK_APPS, settings.splitPairShortcutPosition)
@@ -523,6 +530,51 @@ class NavSettingsTest {
         )
         assertNull(msgAfterRest)
         assertNull(sReset.drivingStartMs)
+    }
+
+    @Test
+    fun `accurate clock sync resolves 24h time from monotonic anchor and parses NTP packet`() {
+        val anchor = TimeAnchor(
+            serverEpochMs = 1_775_829_060_000L, // 2026-04-10 20:51:00 GMT+7
+            elapsedRealtimeMs = 10_000L,
+            source = "NTP:time.google.com"
+        )
+        // Even if system head-unit clock is off by -12 hours, accurate clock shows 20:51 GMT+7 in 24h format
+        val nowMs = AccurateClockSync.resolveNowMs(anchor, currentElapsedMs = 70_000L, systemNowMs = 1000L)
+        assertEquals(1_775_829_120_000L, nowMs)
+        val tz = TimeZone.getTimeZone("Asia/Ho_Chi_Minh")
+        assertEquals("20:52", ClockCyclePolicy.formatDigitalTime(nowMs, use24Hour = true, timeZone = tz))
+        assertEquals("08:52", ClockCyclePolicy.formatDigitalTime(nowMs, use24Hour = false, timeZone = tz))
+
+        val vnResolved = ClockCyclePolicy.resolveTimeZone(
+            mode = ClockTimeZoneMode.SMART_VIETNAM_AUTO,
+            countryCode = "VN",
+            isVietnameseLocale = false
+        )
+        assertEquals("Asia/Ho_Chi_Minh", vnResolved.id)
+
+        // Verify 48-byte NTP transmit timestamp decoding
+        val fakePacket = ByteArray(48)
+        val ntpSeconds = (1_775_829_060L + 2_208_988_800L)
+        fakePacket[40] = ((ntpSeconds shr 24) and 0xFF).toByte()
+        fakePacket[41] = ((ntpSeconds shr 16) and 0xFF).toByte()
+        fakePacket[42] = ((ntpSeconds shr 8) and 0xFF).toByte()
+        fakePacket[43] = (ntpSeconds and 0xFF).toByte()
+        val parsed = AccurateClockSync.parseNtpTransmitTimestampMs(fakePacket)
+        assertEquals(1_775_829_060_000L, parsed)
+    }
+
+    @Test
+    fun `github updater extracts redirect tag and apk url cleanly`() {
+        assertEquals(
+            "v14",
+            GitHubUpdateChecker.extractTagFromLocationUrl("https://github.com/yeusaigon/Navigation-Auto-connect/releases/tag/v14")
+        )
+        val html = """<a href="/yeusaigon/Navigation-Auto-connect/releases/download/v14/Nav-Connect_2026-12-29_v14_release.apk">APK</a>"""
+        assertEquals(
+            "https://github.com/yeusaigon/Navigation-Auto-connect/releases/download/v14/Nav-Connect_2026-12-29_v14_release.apk",
+            GitHubUpdateChecker.extractApkUrlFromExpandedAssetsHtml(html)
+        )
     }
 
     @Test

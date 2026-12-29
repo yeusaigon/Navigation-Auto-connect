@@ -1,5 +1,6 @@
 package vn.connectopen.nav.ui
 
+import android.os.SystemClock
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -89,8 +90,10 @@ import androidx.compose.ui.window.Dialog
 import androidx.core.graphics.drawable.toBitmap
 import vn.connectopen.nav.BuildConfig
 import vn.connectopen.nav.R
+import vn.connectopen.nav.data.AccurateClockSync
 import vn.connectopen.nav.data.AppReleaseUpdate
 import vn.connectopen.nav.data.ClockCyclePolicy
+import vn.connectopen.nav.data.ClockTimeZoneMode
 import vn.connectopen.nav.data.HolidayCalendarPolicy
 import vn.connectopen.nav.data.NavAction
 import vn.connectopen.nav.data.NavAllAppsBehavior
@@ -107,6 +110,7 @@ import vn.connectopen.nav.data.NavSplitPairShortcutPosition
 import vn.connectopen.nav.data.NavThemeMode
 import vn.connectopen.nav.data.NavVisibilityMode
 import vn.connectopen.nav.data.SplitAppPair
+import vn.connectopen.nav.data.TimeAnchor
 import vn.connectopen.nav.data.TopBannerMode
 import vn.connectopen.nav.data.TopBannerSlotType
 import vn.connectopen.nav.service.NavGlyphView
@@ -143,6 +147,10 @@ fun NavDashboardScreen(
     onToggleAllApps: (Boolean) -> Unit,
     onSelectAllAppsBehavior: (NavAllAppsBehavior) -> Unit,
     onToggleClock: (Boolean) -> Unit,
+    onToggle24HourFormat: (Boolean) -> Unit,
+    onToggleAutoSyncClock: (Boolean) -> Unit,
+    onSelectClockTimeZoneMode: (ClockTimeZoneMode) -> Unit,
+    onSyncClockNow: () -> Unit,
     onSelectTopBannerMode: (TopBannerMode) -> Unit,
     onClockFlipIntervalChange: (Int) -> Unit,
     onToggleHalfHourVoice: (Boolean) -> Unit,
@@ -351,6 +359,10 @@ fun NavDashboardScreen(
                         onToggleAutoLaunchBoot = onToggleAutoLaunchBoot,
                         onBootLaunchDelayChange = onBootLaunchDelayChange,
                         onToggleClock = onToggleClock,
+                        onToggle24HourFormat = onToggle24HourFormat,
+                        onToggleAutoSyncClock = onToggleAutoSyncClock,
+                        onSelectClockTimeZoneMode = onSelectClockTimeZoneMode,
+                        onSyncClockNow = onSyncClockNow,
                         onSelectTopBannerMode = onSelectTopBannerMode,
                         onClockFlipIntervalChange = onClockFlipIntervalChange,
                         onRequestRoadLocation = onRequestRoadLocation,
@@ -449,6 +461,10 @@ fun NavDashboardScreen(
                 onToggleAutoLaunchBoot = onToggleAutoLaunchBoot,
                 onBootLaunchDelayChange = onBootLaunchDelayChange,
                 onToggleClock = onToggleClock,
+                onToggle24HourFormat = onToggle24HourFormat,
+                onToggleAutoSyncClock = onToggleAutoSyncClock,
+                onSelectClockTimeZoneMode = onSelectClockTimeZoneMode,
+                onSyncClockNow = onSyncClockNow,
                 onSelectTopBannerMode = onSelectTopBannerMode,
                 onClockFlipIntervalChange = onClockFlipIntervalChange,
                 onRequestRoadLocation = onRequestRoadLocation,
@@ -742,6 +758,10 @@ private fun ActiveTabDetailPane(
     onToggleAutoLaunchBoot: (Boolean) -> Unit,
     onBootLaunchDelayChange: (Int) -> Unit,
     onToggleClock: (Boolean) -> Unit,
+    onToggle24HourFormat: (Boolean) -> Unit,
+    onToggleAutoSyncClock: (Boolean) -> Unit,
+    onSelectClockTimeZoneMode: (ClockTimeZoneMode) -> Unit,
+    onSyncClockNow: () -> Unit,
     onSelectTopBannerMode: (TopBannerMode) -> Unit,
     onClockFlipIntervalChange: (Int) -> Unit,
     onRequestRoadLocation: () -> Unit,
@@ -805,6 +825,10 @@ private fun ActiveTabDetailPane(
         AppleSettingsTab.CLOCK_ROAD -> ClockRoadTabContent(
             state = state,
             onToggleClock = onToggleClock,
+            onToggle24HourFormat = onToggle24HourFormat,
+            onToggleAutoSyncClock = onToggleAutoSyncClock,
+            onSelectClockTimeZoneMode = onSelectClockTimeZoneMode,
+            onSyncClockNow = onSyncClockNow,
             onSelectTopBannerMode = onSelectTopBannerMode,
             onClockFlipIntervalChange = onClockFlipIntervalChange,
             onRequestRoadLocation = onRequestRoadLocation,
@@ -1242,6 +1266,10 @@ private fun ButtonsAndAppsTabContent(
 private fun ClockRoadTabContent(
     state: NavDashboardUiState,
     onToggleClock: (Boolean) -> Unit,
+    onToggle24HourFormat: (Boolean) -> Unit,
+    onToggleAutoSyncClock: (Boolean) -> Unit,
+    onSelectClockTimeZoneMode: (ClockTimeZoneMode) -> Unit,
+    onSyncClockNow: () -> Unit,
     onSelectTopBannerMode: (TopBannerMode) -> Unit,
     onClockFlipIntervalChange: (Int) -> Unit,
     onRequestRoadLocation: () -> Unit,
@@ -1264,6 +1292,55 @@ private fun ClockRoadTabContent(
                     onCheckedChange = onToggleClock
                 )
                 if (settings.showClock) {
+                    AppleRowDivider()
+                    AppleSegmentedRow(
+                        title = stringResource(R.string.label_clock_format),
+                        options = listOf(
+                            true to stringResource(R.string.clock_24h),
+                            false to stringResource(R.string.clock_12h)
+                        ),
+                        selected = settings.use24HourFormat,
+                        onSelect = onToggle24HourFormat
+                    )
+                    AppleRowDivider()
+                    AppleSwitchRow(
+                        title = stringResource(R.string.toggle_auto_sync_clock),
+                        subtitle = stringResource(R.string.hint_auto_sync_clock),
+                        checked = settings.autoSyncClock,
+                        onCheckedChange = onToggleAutoSyncClock
+                    )
+                    if (settings.autoSyncClock) {
+                        val anchor = state.accurateTimeAnchor
+                        val displayNow = AccurateClockSync.resolveNowMs(
+                            anchor = anchor,
+                            currentElapsedMs = SystemClock.elapsedRealtime(),
+                            systemNowMs = System.currentTimeMillis()
+                        )
+                        val tz = ClockCyclePolicy.resolveTimeZone(settings.clockTimeZoneMode)
+                        val syncedTime = ClockCyclePolicy.formatDigitalTime(displayNow, settings.use24HourFormat, tz)
+                        AppleRowDivider()
+                        AppleActionRow(
+                            title = if (anchor != null) {
+                                stringResource(R.string.clock_sync_ok, anchor.source, syncedTime)
+                            } else {
+                                stringResource(R.string.clock_sync_pending)
+                            },
+                            valueLabel = stringResource(R.string.btn_sync_clock_now),
+                            valueColor = palette.accentBlue,
+                            onClick = onSyncClockNow
+                        )
+                        AppleRowDivider()
+                        AppleSegmentedRow(
+                            title = stringResource(R.string.label_clock_tz),
+                            options = listOf(
+                                ClockTimeZoneMode.SMART_VIETNAM_AUTO to stringResource(R.string.tz_smart_vn),
+                                ClockTimeZoneMode.VIETNAM_GMT7 to stringResource(R.string.tz_gmt7),
+                                ClockTimeZoneMode.SYSTEM_DEFAULT to stringResource(R.string.tz_system)
+                            ),
+                            selected = settings.clockTimeZoneMode,
+                            onSelect = onSelectClockTimeZoneMode
+                        )
+                    }
                     AppleRowDivider()
                     AppleSegmentedRow(
                         title = stringResource(R.string.label_top_banner_mode),
@@ -1889,6 +1966,7 @@ private fun LivePreviewCard(
                     installedApps = state.installedApps,
                     pinnedPackages = state.effectivePinnedPackages,
                     splitPairs = state.effectiveSplitPairs,
+                    timeAnchor = state.accurateTimeAnchor,
                     roadLabel = state.roadLabel,
                     onTestAction = onTestAction
                 )
@@ -1903,6 +1981,7 @@ private fun PreviewNavBar(
     installedApps: List<InstalledAppItem>,
     pinnedPackages: List<String>,
     splitPairs: List<SplitAppPair>,
+    timeAnchor: TimeAnchor?,
     roadLabel: String?,
     onTestAction: (NavAction) -> Unit
 ) {
@@ -2087,13 +2166,18 @@ private fun PreviewNavBar(
                             .size(width = 1.dp, height = 14.dp)
                             .background(dividerColor)
                     )
-                    val nowMs = System.currentTimeMillis()
+                    val nowMs = if (settings.autoSyncClock) {
+                        AccurateClockSync.resolveNowMs(timeAnchor, SystemClock.elapsedRealtime(), System.currentTimeMillis())
+                    } else {
+                        System.currentTimeMillis()
+                    }
+                    val tz = ClockCyclePolicy.resolveTimeZone(settings.clockTimeZoneMode)
                     val isEnglish = Locale.getDefault().language == "en"
-                    val timeStr = ClockCyclePolicy.formatDigitalTime(nowMs)
-                    val dateStr = ClockCyclePolicy.formatWeekdayDate(nowMs, isEnglish)
+                    val timeStr = ClockCyclePolicy.formatDigitalTime(nowMs, settings.use24HourFormat, tz)
+                    val dateStr = ClockCyclePolicy.formatWeekdayDate(nowMs, isEnglish, tz)
                     val dayColor = Color(
                         ClockCyclePolicy.weekdayColorHex(
-                            ClockCyclePolicy.weekdayColorCategory(nowMs)
+                            ClockCyclePolicy.weekdayColorCategory(nowMs, tz)
                         )
                     )
                     val topState = ClockCyclePolicy.resolveTopBanner(
@@ -2350,13 +2434,25 @@ private fun AuthorFooterCard(
                 )
             }
         }
-        if (state.updateStatusMessage == "up_to_date" && !hasUpdate) {
+        val statusMsg = state.updateStatusMessage
+        if (!hasUpdate && statusMsg == "up_to_date") {
             HorizontalDivider(thickness = 0.5.dp, color = palette.separator)
             Text(
                 text = stringResource(R.string.update_up_to_date),
                 color = palette.systemGreen,
                 fontSize = 11.5.sp,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+            )
+        } else if (!hasUpdate && statusMsg != null && statusMsg.startsWith("error:")) {
+            HorizontalDivider(thickness = 0.5.dp, color = palette.separator)
+            Text(
+                text = stringResource(R.string.update_check_failed, statusMsg.removePrefix("error:")),
+                color = palette.systemAmber,
+                fontSize = 11.5.sp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = !state.isCheckingUpdate, onClick = onUpdateButtonClick)
+                    .padding(horizontal = 12.dp, vertical = 7.dp)
             )
         }
     }

@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.graphics.drawable.Drawable
 import android.location.LocationManager
 import android.os.PowerManager
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -20,7 +21,9 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vn.connectopen.nav.BuildConfig
+import vn.connectopen.nav.data.AccurateClockSync
 import vn.connectopen.nav.data.AppReleaseUpdate
+import vn.connectopen.nav.data.ClockTimeZoneMode
 import vn.connectopen.nav.data.GitHubUpdateChecker
 import vn.connectopen.nav.data.NavAction
 import vn.connectopen.nav.data.NavAllAppsBehavior
@@ -41,7 +44,9 @@ import vn.connectopen.nav.data.NavVisibilityMode
 import vn.connectopen.nav.data.RecentAppsPolicy
 import vn.connectopen.nav.data.RoadLocationService
 import vn.connectopen.nav.data.SplitAppPair
+import vn.connectopen.nav.data.TimeAnchor
 import vn.connectopen.nav.data.TopBannerMode
+import vn.connectopen.nav.data.UpdateCheckOutcome
 import vn.connectopen.nav.service.NavServiceState
 
 data class InstalledAppItem(
@@ -61,6 +66,7 @@ data class NavDashboardUiState(
     val effectiveSplitPairs: List<SplitAppPair> = emptyList(),
     val autoHidePackages: List<String> = emptyList(),
     val drivingContinuousMinutes: Int = 0,
+    val accurateTimeAnchor: TimeAnchor? = null,
     val roadLabel: String? = null,
     val hasLocationPermission: Boolean = false,
     val isIgnoringBatteryOptimizations: Boolean = false,
@@ -88,7 +94,8 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
     private val checkingUpdateFlow = MutableStateFlow(false)
     private val showUpdateDialogFlow = MutableStateFlow(false)
     private val updateStatusFlow = MutableStateFlow<String?>(null)
-    private var hasCheckedUpdateThisSession = false
+    private var lastAutoUpdateCheckElapsedMs: Long = -1L
+    private var lastAutoPromptedVersion: String? = null
 
     init {
         viewModelScope.launch {
@@ -96,6 +103,7 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
         }
         reloadInstalledApps()
         refreshRoadIfNeeded()
+        syncClockNow(force = false)
         checkForUpdates(manual = false)
     }
 
@@ -145,15 +153,17 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
     private data class ExtraSafetySlice(
         val autoHideApps: List<String>,
         val drivingMinutes: Int,
-        val roadLabel: String?
+        val roadLabel: String?,
+        val timeAnchor: TimeAnchor?
     )
 
     private val extraSafetySliceFlow = combine(
         store.autoHideAppsFlow,
         NavServiceState.drivingContinuousMinutes,
-        store.roadLabelFlow
-    ) { autoHideApps, drivingMinutes, roadLabel ->
-        ExtraSafetySlice(autoHideApps, drivingMinutes, roadLabel)
+        store.roadLabelFlow,
+        NavServiceState.accurateTimeAnchor
+    ) { autoHideApps, drivingMinutes, roadLabel, timeAnchor ->
+        ExtraSafetySlice(autoHideApps, drivingMinutes, roadLabel, timeAnchor)
     }
 
     val uiState: StateFlow<NavDashboardUiState> = combine(
@@ -204,6 +214,7 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
             effectiveSplitPairs = effectiveSplits,
             autoHidePackages = extra.autoHideApps.filter { it in installedPkgs }.ifEmpty { extra.autoHideApps },
             drivingContinuousMinutes = extra.drivingMinutes,
+            accurateTimeAnchor = extra.timeAnchor,
             roadLabel = roadLabel,
             hasLocationPermission = status.hasLocation,
             isIgnoringBatteryOptimizations = status.ignoringBattery,
@@ -232,6 +243,10 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
         ignoringBatteryFlow.value = checkIgnoringBattery()
         reloadInstalledApps()
         refreshRoadIfNeeded()
+        if (NavServiceState.getTimeAnchor() == null) {
+            syncClockNow(force = false)
+        }
+        checkForUpdates(manual = false)
     }
 
     private fun checkIgnoringBattery(): Boolean {
@@ -287,27 +302,40 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun checkForUpdates(manual: Boolean) {
-        if (!manual && hasCheckedUpdateThisSession) return
+        val elapsedNow = SystemClock.elapsedRealtime()
+        if (!manual && lastAutoUpdateCheckElapsedMs >= 0L && (elapsedNow - lastAutoUpdateCheckElapsedMs) < 3 * 60_000L) {
+            return
+        }
         if (checkingUpdateFlow.value) return
-        hasCheckedUpdateThisSession = true
+        lastAutoUpdateCheckElapsedMs = elapsedNow
         checkingUpdateFlow.value = true
         if (manual) updateStatusFlow.value = null
         viewModelScope.launch(Dispatchers.IO) {
-            val found = GitHubUpdateChecker.checkLatestSync(BuildConfig.VERSION_NAME)
-            availableUpdateFlow.value = found
+            val outcome = GitHubUpdateChecker.checkLatestOutcome(BuildConfig.VERSION_NAME)
             checkingUpdateFlow.value = false
-            if (manual) {
-                if (found != null) {
-                    showUpdateDialogFlow.value = true
-                } else {
-                    updateStatusFlow.value = "up_to_date"
+            when (outcome) {
+                is UpdateCheckOutcome.UpdateAvailable -> {
+                    availableUpdateFlow.value = outcome.update
+                    updateStatusFlow.value = null
+                    if (manual || lastAutoPromptedVersion != outcome.update.latestVersion) {
+                        lastAutoPromptedVersion = outcome.update.latestVersion
+                        showUpdateDialogFlow.value = true
+                    }
+                }
+                is UpdateCheckOutcome.UpToDate -> {
+                    availableUpdateFlow.value = null
+                    if (manual) updateStatusFlow.value = "up_to_date"
+                }
+                is UpdateCheckOutcome.Error -> {
+                    if (manual) updateStatusFlow.value = "error:${outcome.reason}"
                 }
             }
         }
     }
 
     fun openUpdateDialog() {
-        if (availableUpdateFlow.value != null) {
+        val current = availableUpdateFlow.value
+        if (current != null) {
             showUpdateDialogFlow.value = true
         } else {
             checkForUpdates(manual = true)
@@ -317,6 +345,24 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
     fun dismissUpdateDialog() {
         showUpdateDialogFlow.value = false
     }
+
+    fun syncClockNow(force: Boolean = true) {
+        NavServiceState.triggerClockSyncNow()
+        viewModelScope.launch(Dispatchers.IO) {
+            if (!force && NavServiceState.getTimeAnchor() != null) return@launch
+            val anchor = AccurateClockSync.syncBestEffort { SystemClock.elapsedRealtime() }
+            if (anchor != null) {
+                NavServiceState.setTimeAnchor(anchor)
+            }
+        }
+    }
+
+    fun setUse24HourFormat(use24h: Boolean) = update { it.copy(use24HourFormat = use24h) }
+    fun setAutoSyncClock(autoSync: Boolean) {
+        update { it.copy(autoSyncClock = autoSync) }
+        if (autoSync) syncClockNow(force = true)
+    }
+    fun setClockTimeZoneMode(mode: ClockTimeZoneMode) = update { it.copy(clockTimeZoneMode = mode) }
 
     private fun reloadInstalledApps() {
         viewModelScope.launch {
