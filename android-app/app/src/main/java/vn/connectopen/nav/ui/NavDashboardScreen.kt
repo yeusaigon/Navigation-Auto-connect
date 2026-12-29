@@ -106,6 +106,7 @@ import vn.connectopen.nav.data.NavSettings
 import vn.connectopen.nav.data.NavSplitPairShortcutPosition
 import vn.connectopen.nav.data.NavThemeMode
 import vn.connectopen.nav.data.NavVisibilityMode
+import vn.connectopen.nav.data.SplitAppPair
 import vn.connectopen.nav.data.TopBannerMode
 import vn.connectopen.nav.data.TopBannerSlotType
 import vn.connectopen.nav.service.NavGlyphView
@@ -157,10 +158,12 @@ fun NavDashboardScreen(
     onMovePinnedApp: (Int, Int) -> Unit,
     onToggleSplitPairEnabled: (Boolean) -> Unit,
     onSelectSplitPairPos: (NavSplitPairShortcutPosition) -> Unit,
-    onPickSplitPairPrimary: (String) -> Unit,
-    onPickSplitPairSecondary: (String) -> Unit,
-    onSwapSplitPair: () -> Unit,
-    onTestSplitPair: () -> Unit,
+    onPickSplitPairPrimary: (Int, String) -> Unit,
+    onPickSplitPairSecondary: (Int, String) -> Unit,
+    onSwapSplitPair: (Int) -> Unit,
+    onAddSplitPair: () -> Unit,
+    onRemoveSplitPair: (Int) -> Unit,
+    onTestSplitPair: (Int) -> Unit,
     onToggleDoubleTapRecents: (Boolean) -> Unit,
     onSelectHomeLongPress: (NavHomeLongPressAction) -> Unit,
     onThicknessChange: (Int) -> Unit,
@@ -181,7 +184,7 @@ fun NavDashboardScreen(
     val isWideCockpit = cfg.screenWidthDp >= 720
     var activeTab by rememberSaveable { mutableStateOf(AppleSettingsTab.APPEARANCE) }
     var pickerSlotIndex by remember { mutableStateOf<Int?>(null) }
-    var splitPickerRole by remember { mutableStateOf<Int?>(null) }
+    var splitPickerTarget by remember { mutableStateOf<Pair<Int, Int>?>(null) }
 
     if (state.showUpdateDialog && state.availableUpdate != null) {
         ConnectUpdateDialog(
@@ -207,19 +210,21 @@ fun NavDashboardScreen(
         )
     }
 
-    splitPickerRole?.let { role ->
+    splitPickerTarget?.let { (pairIdx, role) ->
+        val currentPair = state.effectiveSplitPairs.getOrNull(pairIdx)
         PinnedAppPickerDialog(
             title = stringResource(
                 if (role == 0) R.string.picker_split_primary_title
                 else R.string.picker_split_secondary_title
             ),
             installedApps = state.installedApps,
-            highlightedPackages = listOfNotNull(state.effectiveSplitPair.first, state.effectiveSplitPair.second),
+            highlightedPackages = listOfNotNull(currentPair?.primaryPkg, currentPair?.secondaryPkg),
             onPick = { pkg ->
-                if (role == 0) onPickSplitPairPrimary(pkg) else onPickSplitPairSecondary(pkg)
-                splitPickerRole = null
+                if (role == 0) onPickSplitPairPrimary(pairIdx, pkg)
+                else onPickSplitPairSecondary(pairIdx, pkg)
+                splitPickerTarget = null
             },
-            onDismiss = { splitPickerRole = null }
+            onDismiss = { splitPickerTarget = null }
         )
     }
 
@@ -316,9 +321,11 @@ fun NavDashboardScreen(
                         onMovePinnedApp = onMovePinnedApp,
                         onToggleSplitPairEnabled = onToggleSplitPairEnabled,
                         onSelectSplitPairPos = onSelectSplitPairPos,
-                        onOpenPrimaryPicker = { splitPickerRole = 0 },
-                        onOpenSecondaryPicker = { splitPickerRole = 1 },
+                        onOpenPrimaryPicker = { idx -> splitPickerTarget = idx to 0 },
+                        onOpenSecondaryPicker = { idx -> splitPickerTarget = idx to 1 },
                         onSwapSplitPair = onSwapSplitPair,
+                        onAddSplitPair = onAddSplitPair,
+                        onRemoveSplitPair = onRemoveSplitPair,
                         onTestSplitPair = onTestSplitPair,
                         onToggleClock = onToggleClock,
                         onSelectTopBannerMode = onSelectTopBannerMode,
@@ -402,9 +409,11 @@ fun NavDashboardScreen(
                 onMovePinnedApp = onMovePinnedApp,
                 onToggleSplitPairEnabled = onToggleSplitPairEnabled,
                 onSelectSplitPairPos = onSelectSplitPairPos,
-                onOpenPrimaryPicker = { splitPickerRole = 0 },
-                onOpenSecondaryPicker = { splitPickerRole = 1 },
+                onOpenPrimaryPicker = { idx -> splitPickerTarget = idx to 0 },
+                onOpenSecondaryPicker = { idx -> splitPickerTarget = idx to 1 },
                 onSwapSplitPair = onSwapSplitPair,
+                onAddSplitPair = onAddSplitPair,
+                onRemoveSplitPair = onRemoveSplitPair,
                 onTestSplitPair = onTestSplitPair,
                 onToggleClock = onToggleClock,
                 onSelectTopBannerMode = onSelectTopBannerMode,
@@ -683,10 +692,12 @@ private fun ActiveTabDetailPane(
     onMovePinnedApp: (Int, Int) -> Unit,
     onToggleSplitPairEnabled: (Boolean) -> Unit,
     onSelectSplitPairPos: (NavSplitPairShortcutPosition) -> Unit,
-    onOpenPrimaryPicker: () -> Unit,
-    onOpenSecondaryPicker: () -> Unit,
-    onSwapSplitPair: () -> Unit,
-    onTestSplitPair: () -> Unit,
+    onOpenPrimaryPicker: (Int) -> Unit,
+    onOpenSecondaryPicker: (Int) -> Unit,
+    onSwapSplitPair: (Int) -> Unit,
+    onAddSplitPair: () -> Unit,
+    onRemoveSplitPair: (Int) -> Unit,
+    onTestSplitPair: (Int) -> Unit,
     onToggleClock: (Boolean) -> Unit,
     onSelectTopBannerMode: (TopBannerMode) -> Unit,
     onClockFlipIntervalChange: (Int) -> Unit,
@@ -734,6 +745,8 @@ private fun ActiveTabDetailPane(
             onOpenPrimaryPicker = onOpenPrimaryPicker,
             onOpenSecondaryPicker = onOpenSecondaryPicker,
             onSwapSplitPair = onSwapSplitPair,
+            onAddSplitPair = onAddSplitPair,
+            onRemoveSplitPair = onRemoveSplitPair,
             onTestSplitPair = onTestSplitPair
         )
         AppleSettingsTab.CLOCK_ROAD -> ClockRoadTabContent(
@@ -790,6 +803,16 @@ private fun AppearanceTabContent(
                     selected = settings.dockEdge,
                     onSelect = onSelectDockEdge
                 )
+                if (settings.isVerticalBar()) {
+                    AppleRowDivider()
+                    Text(
+                        text = stringResource(R.string.note_vertical_edge_adaptive),
+                        color = palette.accentBlue,
+                        fontSize = 11.5.sp,
+                        lineHeight = 15.sp,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+                    )
+                }
                 AppleRowDivider()
                 if (settings.dockEdge == NavDockEdge.FLOATING) {
                     Text(
@@ -891,16 +914,17 @@ private fun ButtonsAndAppsTabContent(
     onMovePinnedApp: (Int, Int) -> Unit,
     onToggleSplitPairEnabled: (Boolean) -> Unit,
     onSelectSplitPairPos: (NavSplitPairShortcutPosition) -> Unit,
-    onOpenPrimaryPicker: () -> Unit,
-    onOpenSecondaryPicker: () -> Unit,
-    onSwapSplitPair: () -> Unit,
-    onTestSplitPair: () -> Unit
+    onOpenPrimaryPicker: (Int) -> Unit,
+    onOpenSecondaryPicker: (Int) -> Unit,
+    onSwapSplitPair: (Int) -> Unit,
+    onAddSplitPair: () -> Unit,
+    onRemoveSplitPair: (Int) -> Unit,
+    onTestSplitPair: (Int) -> Unit
 ) {
     val palette = LocalApplePalette.current
     val settings = state.settings
     val appMap = remember(state.installedApps) { state.installedApps.associateBy { it.packageName } }
-    val primaryApp = state.effectiveSplitPair.first?.let { appMap[it] }
-    val secondaryApp = state.effectiveSplitPair.second?.let { appMap[it] }
+    val splitPairs = state.effectiveSplitPairs
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Column {
@@ -1024,38 +1048,97 @@ private fun ButtonsAndAppsTabContent(
                     onCheckedChange = onToggleSplitPairEnabled
                 )
                 if (settings.splitPairEnabled) {
-                    AppleRowDivider()
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        SplitSlotChip(
-                            slotTitle = stringResource(R.string.split_slot_left),
-                            app = primaryApp,
-                            modifier = Modifier.weight(1f),
-                            onClick = onOpenPrimaryPicker
-                        )
-                        IconButton(
-                            onClick = onSwapSplitPair,
+                    splitPairs.forEachIndexed { idx, pair ->
+                        val primaryApp = pair.primaryPkg?.let { appMap[it] }
+                        val secondaryApp = pair.secondaryPkg?.let { appMap[it] }
+                        AppleRowDivider()
+                        Column(
                             modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(palette.segmentTrack)
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.SwapHoriz,
-                                contentDescription = stringResource(R.string.cd_swap_split),
-                                tint = palette.accentBlue
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.split_pair_title_index, idx + 1),
+                                    color = palette.textSecondary,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    if (state.isNavBarReady && pair.isComplete) {
+                                        Text(
+                                            text = stringResource(R.string.btn_test_split_short),
+                                            color = palette.accentBlue,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .clickable { onTestSplitPair(idx) }
+                                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                    if (splitPairs.size > 1) {
+                                        Text(
+                                            text = stringResource(R.string.btn_remove_split_pair),
+                                            color = palette.systemRed,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .clickable { onRemoveSplitPair(idx) }
+                                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                SplitSlotChip(
+                                    slotTitle = stringResource(R.string.split_slot_left),
+                                    app = primaryApp,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { onOpenPrimaryPicker(idx) }
+                                )
+                                IconButton(
+                                    onClick = { onSwapSplitPair(idx) },
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(CircleShape)
+                                        .background(palette.segmentTrack)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.SwapHoriz,
+                                        contentDescription = stringResource(R.string.cd_swap_split),
+                                        tint = palette.accentBlue
+                                    )
+                                }
+                                SplitSlotChip(
+                                    slotTitle = stringResource(R.string.split_slot_right),
+                                    app = secondaryApp,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { onOpenSecondaryPicker(idx) }
+                                )
+                            }
                         }
-                        SplitSlotChip(
-                            slotTitle = stringResource(R.string.split_slot_right),
-                            app = secondaryApp,
-                            modifier = Modifier.weight(1f),
-                            onClick = onOpenSecondaryPicker
+                    }
+                    if (splitPairs.size < NavSettings.MAX_SPLIT_PAIRS) {
+                        AppleRowDivider()
+                        AppleActionRow(
+                            title = stringResource(
+                                R.string.btn_add_split_pair,
+                                splitPairs.size,
+                                NavSettings.MAX_SPLIT_PAIRS
+                            ),
+                            valueLabel = "+",
+                            onClick = onAddSplitPair
                         )
                     }
                     AppleRowDivider()
@@ -1069,14 +1152,6 @@ private fun ButtonsAndAppsTabContent(
                         selected = settings.splitPairShortcutPosition,
                         onSelect = onSelectSplitPairPos
                     )
-                    if (state.isNavBarReady && primaryApp != null && secondaryApp != null) {
-                        AppleRowDivider()
-                        AppleActionRow(
-                            title = stringResource(R.string.btn_test_split_pair, primaryApp.label, secondaryApp.label),
-                            valueLabel = stringResource(R.string.action_test_split),
-                            onClick = onTestSplitPair
-                        )
-                    }
                 }
             }
         }
@@ -1581,7 +1656,7 @@ private fun LivePreviewCard(
                     settings = settings,
                     installedApps = state.installedApps,
                     pinnedPackages = state.effectivePinnedPackages,
-                    splitPair = state.effectiveSplitPair,
+                    splitPairs = state.effectiveSplitPairs,
                     roadLabel = state.roadLabel,
                     onTestAction = onTestAction
                 )
@@ -1595,7 +1670,7 @@ private fun PreviewNavBar(
     settings: NavSettings,
     installedApps: List<InstalledAppItem>,
     pinnedPackages: List<String>,
-    splitPair: Pair<String?, String?>,
+    splitPairs: List<SplitAppPair>,
     roadLabel: String?,
     onTestAction: (NavAction) -> Unit
 ) {
@@ -1618,9 +1693,11 @@ private fun PreviewNavBar(
         val map = installedApps.associateBy { it.packageName }
         pinnedPackages.take(settings.recentAppsCount).mapNotNull { map[it] }
     }
-    val previewSplitItems = remember(installedApps, splitPair) {
+    val previewSplitItemsList = remember(installedApps, splitPairs) {
         val map = installedApps.associateBy { it.packageName }
-        (splitPair.first?.let { map[it] }) to (splitPair.second?.let { map[it] })
+        splitPairs.filter { it.isComplete }.map { pair ->
+            (pair.primaryPkg?.let { map[it] }) to (pair.secondaryPkg?.let { map[it] })
+        }
     }
     val showSplitBadge = settings.splitPairEnabled &&
         settings.splitPairShortcutPosition != NavSplitPairShortcutPosition.LONG_PRESS_ONLY
@@ -1661,6 +1738,24 @@ private fun PreviewNavBar(
                         onClick = { onTestAction(action) }
                     )
                 }
+                if (showSplitBadge && previewSplitItemsList.isNotEmpty()) {
+                    PreviewSplitPairBadge(previewSplitItemsList.first())
+                    if (previewSplitItemsList.size > 1) {
+                        Surface(
+                            shape = CircleShape,
+                            color = Color(0x881E1B4B),
+                            border = BorderStroke(1.dp, Color(0xFFC084FC).copy(alpha = 0.85f))
+                        ) {
+                            Text(
+                                text = "+${previewSplitItemsList.size - 1}",
+                                color = Color.White,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                            )
+                        }
+                    }
+                }
             }
         } else {
             Row(
@@ -1691,7 +1786,7 @@ private fun PreviewNavBar(
                     if (settings.recentAppsCount > 0) PreviewQuickAppsRow(previewQuickApps, fallbackColors)
                     if (showSplitBadge && settings.splitPairShortcutPosition == NavSplitPairShortcutPosition.NEAR_QUICK_APPS) {
                         Spacer(Modifier.width(5.dp))
-                        PreviewSplitPairBadge(previewSplitItems)
+                        PreviewSplitPairsStrip(previewSplitItemsList)
                     }
                     Spacer(Modifier.weight(1f))
                 }
@@ -1711,21 +1806,21 @@ private fun PreviewNavBar(
                     }
                     if (showSplitBadge && settings.splitPairShortcutPosition == NavSplitPairShortcutPosition.NEAR_NAV_KEYS) {
                         Spacer(Modifier.width(4.dp))
-                        PreviewSplitPairBadge(previewSplitItems)
+                        PreviewSplitPairsStrip(previewSplitItemsList)
                     }
                 }
 
                 if (isFullStrip && settings.barAlignment == NavBarAlignment.LEFT_CORNER) {
                     Spacer(Modifier.weight(1f))
                     if (showSplitBadge && settings.splitPairShortcutPosition == NavSplitPairShortcutPosition.NEAR_QUICK_APPS) {
-                        PreviewSplitPairBadge(previewSplitItems)
+                        PreviewSplitPairsStrip(previewSplitItemsList)
                         if (settings.recentAppsCount > 0) Spacer(Modifier.width(5.dp))
                     }
                     if (settings.recentAppsCount > 0) PreviewQuickAppsRow(previewQuickApps, fallbackColors)
                 } else if (isFullStrip && settings.barAlignment == NavBarAlignment.CENTER) {
                     if (showSplitBadge && settings.splitPairShortcutPosition == NavSplitPairShortcutPosition.NEAR_QUICK_APPS) {
                         Spacer(Modifier.width(4.dp))
-                        PreviewSplitPairBadge(previewSplitItems)
+                        PreviewSplitPairsStrip(previewSplitItemsList)
                     }
                     if (settings.recentAppsCount > 0) {
                         Box(
@@ -1740,7 +1835,7 @@ private fun PreviewNavBar(
                 } else if (!isFullStrip) {
                     if (showSplitBadge && settings.splitPairShortcutPosition == NavSplitPairShortcutPosition.NEAR_QUICK_APPS) {
                         Spacer(Modifier.width(4.dp))
-                        PreviewSplitPairBadge(previewSplitItems)
+                        PreviewSplitPairsStrip(previewSplitItemsList)
                     }
                     if (settings.recentAppsCount > 0) {
                         Box(
@@ -1820,6 +1915,19 @@ private fun PreviewNavBar(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun PreviewSplitPairsStrip(pairs: List<Pair<InstalledAppItem?, InstalledAppItem?>>) {
+    if (pairs.isEmpty()) return
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        pairs.forEach { pair ->
+            PreviewSplitPairBadge(pair)
         }
     }
 }

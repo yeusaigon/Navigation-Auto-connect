@@ -48,6 +48,7 @@ import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
@@ -82,6 +83,7 @@ import vn.connectopen.nav.data.RecentAppsPolicy
 import vn.connectopen.nav.data.RoadLocationFormatter
 import vn.connectopen.nav.data.RoadLocationService
 import vn.connectopen.nav.data.SpeechTimePolicy
+import vn.connectopen.nav.data.SplitAppPair
 import vn.connectopen.nav.data.TopBannerMode
 import vn.connectopen.nav.data.TopBannerSlotType
 import java.util.Calendar
@@ -109,10 +111,11 @@ class CarNavAccessibilityService : AccessibilityService() {
 
     private var overlayView: View? = null
     private var layoutParams: WindowManager.LayoutParams? = null
+    private var splitDrawerOverlay: View? = null
     private var currentSettings: NavSettings = NavSettings()
     private var storedRecentPackages: List<String> = emptyList()
     private var displayQuickPackages: List<String> = emptyList()
-    private var displaySplitPair: Pair<String?, String?> = null to null
+    private var displaySplitPairs: List<SplitAppPair> = emptyList()
     private var currentRoadLabel: String? = null
     private var lastRoadLat: Double? = null
     private var lastRoadLng: Double? = null
@@ -187,7 +190,7 @@ class CarNavAccessibilityService : AccessibilityService() {
                 prefsStore.settingsFlow,
                 prefsStore.recentAppsFlow,
                 prefsStore.pinnedAppsFlow,
-                prefsStore.splitPairFlow,
+                prefsStore.splitPairsFlow,
                 prefsStore.roadLabelFlow
             ) { values ->
                 @Suppress("UNCHECKED_CAST")
@@ -196,10 +199,9 @@ class CarNavAccessibilityService : AccessibilityService() {
                 val recent = values[1] as List<String>
                 @Suppress("UNCHECKED_CAST")
                 val pinnedPair = values[2] as Pair<List<String>, Boolean>
-                @Suppress("UNCHECKED_CAST")
-                val splitPair = values[3] as Triple<String?, String?, Boolean>
+                val splitPairsSnap = values[3] as NavPreferencesStore.SplitPairsSnapshot
                 val road = values[4] as String?
-                ServiceSnapshot(settings, recent, pinnedPair, splitPair, road)
+                ServiceSnapshot(settings, recent, pinnedPair, splitPairsSnap, road)
             }.collectLatest { snap ->
                 val settings = snap.settings
                 val modeChangedToAlways =
@@ -220,10 +222,12 @@ class CarNavAccessibilityService : AccessibilityService() {
                     launchables = launchables,
                     ignored = ignored
                 )
-                displaySplitPair = RecentAppsPolicy.resolveSplitPair(
-                    primaryPkg = snap.splitPair.first,
-                    secondaryPkg = snap.splitPair.second,
-                    hasCustomizedPair = snap.splitPair.third,
+                displaySplitPairs = RecentAppsPolicy.resolveSplitPairs(
+                    pairs = snap.splitPairsSnap.pairs,
+                    hasCustomizedPairs = snap.splitPairsSnap.hasCustomizedPairs,
+                    legacyPrimaryPkg = snap.splitPairsSnap.legacyPrimary,
+                    legacySecondaryPkg = snap.splitPairsSnap.legacySecondary,
+                    hasLegacyCustomized = snap.splitPairsSnap.hasLegacyCustomized,
                     installedLaunchables = launchables,
                     extraIgnored = ignored
                 )
@@ -239,7 +243,7 @@ class CarNavAccessibilityService : AccessibilityService() {
                 }
                 if (modeChangedToAlways) autoPeekTucked = false
 
-                val newKey = RenderKey(settings, displayQuickPackages, displaySplitPair)
+                val newKey = RenderKey(settings, displayQuickPackages, displaySplitPairs)
                 val structureChanged = newKey != lastRenderedKey
                 if (!tempHidden && (structureChanged || overlayView == null)) {
                     lastRenderedKey = newKey
@@ -501,10 +505,12 @@ class CarNavAccessibilityService : AccessibilityService() {
         }
     }
 
-    fun launchSplitPair(): Boolean {
+    fun launchSplitPair(pairIndex: Int = 0): Boolean {
         scheduleAutoPeekIfNeeded()
-        val pkgA = displaySplitPair.first
-        val pkgB = displaySplitPair.second
+        val targetPair = displaySplitPairs.getOrNull(pairIndex)
+            ?: displaySplitPairs.firstOrNull { it.isComplete }
+        val pkgA = targetPair?.primaryPkg
+        val pkgB = targetPair?.secondaryPkg
         if (pkgA.isNullOrBlank() || pkgB.isNullOrBlank()) {
             Toast.makeText(this, getString(R.string.toast_split_pair_missing), Toast.LENGTH_SHORT).show()
             openHostSettingsApp()
@@ -621,6 +627,7 @@ class CarNavAccessibilityService : AccessibilityService() {
     }
 
     private fun removeOverlay() {
+        dismissSplitPairDrawer()
         stopClockTimers()
         activeClockTimeView = null
         activeClockDateView = null
@@ -907,9 +914,14 @@ class CarNavAccessibilityService : AccessibilityService() {
         } else {
             dp(30)
         }
-        val keySizePx = dp((settings.iconSizeDp + 16).coerceIn(34, 46))
-        val spacingPx = dp(settings.buttonSpacingDp)
-        val iconPx = dp(settings.iconSizeDp).toFloat()
+        val keySizePx = dp(
+            (settings.iconSizeDp + if (isVertical) 12 else 16).coerceIn(
+                if (isVertical) 30 else 34,
+                if (isVertical) 40 else 46
+            )
+        )
+        val spacingPx = dp(if (isVertical) (settings.buttonSpacingDp * 0.65f).roundToInt().coerceAtLeast(4) else settings.buttonSpacingDp)
+        val iconPx = dp(if (isVertical) settings.iconSizeDp.coerceAtMost(24) else settings.iconSizeDp).toFloat()
 
         // 1. Fixed Left-Corner All Apps button
         val allAppsBtn = buildNavButton(
@@ -956,22 +968,22 @@ class CarNavAccessibilityService : AccessibilityService() {
             packages = displayQuickPackages,
             isVertical = isVertical,
             breadthPx = breadthPx,
-            iconDp = (settings.iconSizeDp + 7).coerceIn(24, 34),
+            iconDp = if (isVertical) (settings.iconSizeDp + 3).coerceIn(20, 28) else (settings.iconSizeDp + 7).coerceIn(24, 34),
             isLight = isLight && !isTransparent,
             haptic = settings.hapticEnabled,
             allowDrag = allowDrag
         )
 
-        // 3b. 1-Tap Split-Screen App Pair compact shortcut
+        // 3b. 1-Tap Split-Screen App Pairs compact strip (all pairs on bottom; compact +N drawer on short vertical edge)
         val splitPairShortcut = if (
             settings.splitPairEnabled &&
             settings.splitPairShortcutPosition != NavSplitPairShortcutPosition.LONG_PRESS_ONLY
         ) {
-            buildSplitPairShortcutView(
-                pair = displaySplitPair,
+            buildSplitPairShortcutsStrip(
+                pairs = displaySplitPairs,
                 isVertical = isVertical,
                 breadthPx = breadthPx,
-                iconDp = (settings.iconSizeDp - 1).coerceIn(16, 23),
+                iconDp = if (isVertical) (settings.iconSizeDp - 3).coerceIn(15, 20) else (settings.iconSizeDp - 1).coerceIn(16, 23),
                 isLight = isLight && !isTransparent,
                 haptic = settings.hapticEnabled,
                 allowDrag = allowDrag
@@ -1002,9 +1014,9 @@ class CarNavAccessibilityService : AccessibilityService() {
         fun addDivider(target: LinearLayout) {
             val div = View(this).apply { setBackgroundColor(dividerColor) }
             val lp = if (isVertical) {
-                LinearLayout.LayoutParams(dp(20), dp(1)).apply {
-                    topMargin = dp(5)
-                    bottomMargin = dp(5)
+                LinearLayout.LayoutParams(dp(18), dp(1)).apply {
+                    topMargin = dp(3)
+                    bottomMargin = dp(3)
                 }
             } else {
                 LinearLayout.LayoutParams(dp(1), dp(20)).apply {
@@ -1150,8 +1162,9 @@ class CarNavAccessibilityService : AccessibilityService() {
         }
 
         return if (isVertical) {
-            if (isFullStrip) container else ScrollView(this).apply {
+            ScrollView(this).apply {
                 isVerticalScrollBarEnabled = false
+                isFillViewport = true
                 addView(container)
             }
         } else {
@@ -1162,8 +1175,8 @@ class CarNavAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun buildSplitPairShortcutView(
-        pair: Pair<String?, String?>,
+    private fun buildSplitPairShortcutsStrip(
+        pairs: List<SplitAppPair>,
         isVertical: Boolean,
         breadthPx: Int,
         iconDp: Int,
@@ -1171,8 +1184,295 @@ class CarNavAccessibilityService : AccessibilityService() {
         haptic: Boolean,
         allowDrag: Boolean
     ): View? {
-        val pkgA = pair.first ?: return null
-        val pkgB = pair.second ?: return null
+        val validEntries = pairs.mapIndexedNotNull { idx, pair ->
+            if (pair.isComplete) idx to pair else null
+        }
+        if (validEntries.isEmpty()) return null
+
+        val strip = LinearLayout(this).apply {
+            orientation = if (isVertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+
+        // On Left/Right short vertical car edge, show Pair 1 + compact +N drawer pill so controls never overflow height.
+        if (isVertical) {
+            val firstEntry = validEntries.first()
+            val primaryPill = buildSingleSplitPairPill(
+                pair = firstEntry.second,
+                pairIndex = firstEntry.first,
+                isVertical = true,
+                breadthPx = breadthPx,
+                iconDp = iconDp,
+                isLight = isLight,
+                haptic = haptic,
+                allowDrag = allowDrag
+            )
+            if (primaryPill != null) {
+                strip.addView(
+                    primaryPill,
+                    LinearLayout.LayoutParams(breadthPx, LinearLayout.LayoutParams.WRAP_CONTENT)
+                )
+            }
+            if (validEntries.size > 1) {
+                val extraPill = buildSplitDrawerTriggerPill(
+                    totalCount = validEntries.size,
+                    breadthPx = breadthPx,
+                    isLight = isLight,
+                    haptic = haptic,
+                    allowDrag = allowDrag,
+                    onOpenDrawer = { showSplitPairDrawerPopup(validEntries.map { it.second }) }
+                )
+                strip.addView(
+                    extraPill,
+                    LinearLayout.LayoutParams(breadthPx, dp(22)).apply {
+                        if (strip.childCount > 0) topMargin = dp(3)
+                    }
+                )
+            }
+        } else {
+            validEntries.forEach { (index, pair) ->
+                val pill = buildSingleSplitPairPill(
+                    pair = pair,
+                    pairIndex = index,
+                    isVertical = false,
+                    breadthPx = breadthPx,
+                    iconDp = iconDp,
+                    isLight = isLight,
+                    haptic = haptic,
+                    allowDrag = allowDrag
+                ) ?: return@forEach
+                val lp = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    breadthPx
+                ).apply {
+                    if (strip.childCount > 0) marginStart = dp(4)
+                }
+                strip.addView(pill, lp)
+            }
+        }
+        return when (strip.childCount) {
+            0 -> null
+            1 -> strip.getChildAt(0).also { strip.removeAllViews() }
+            else -> strip
+        }
+    }
+
+    private fun buildSplitDrawerTriggerPill(
+        totalCount: Int,
+        breadthPx: Int,
+        isLight: Boolean,
+        haptic: Boolean,
+        allowDrag: Boolean,
+        onOpenDrawer: () -> Unit
+    ): View {
+        val accentViolet = Color.parseColor("#C084FC")
+        val normalFill = if (isLight) Color.argb(60, 124, 58, 237) else Color.argb(120, 30, 27, 75)
+        val normalStroke = withAlpha(accentViolet, 210)
+        val bg = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(999).toFloat()
+            setColor(normalFill)
+            setStroke(dp(1), normalStroke)
+        }
+        val label = SubtitleTextView(this).apply {
+            text = "+${totalCount - 1}"
+            setTextColor(Color.WHITE)
+            setOutlineWidthDp(1.8f)
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+        }
+        val pill = FrameLayout(this).apply {
+            background = bg
+            contentDescription = getString(R.string.nav_split_pair)
+            addView(
+                label,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                )
+            )
+            layoutParams = LinearLayout.LayoutParams(breadthPx, dp(22))
+        }
+        attachInteractiveTouch(
+            targetView = pill,
+            pressBg = bg,
+            highlightFillColor = withAlpha(accentViolet, 165),
+            highlightStrokeColor = withAlpha(accentViolet, 255),
+            restoreFillColor = normalFill,
+            restoreStrokeColor = normalStroke,
+            allowDrag = allowDrag,
+            haptic = haptic,
+            onClick = onOpenDrawer,
+            onLongClick = { openHostSettingsApp() },
+            onSwipeOutward = { tuckToSlimHandle() }
+        )
+        return pill
+    }
+
+    private fun dismissSplitPairDrawer() {
+        splitDrawerOverlay?.let { existing ->
+            runCatching { windowManager.removeViewImmediate(existing) }
+        }
+        splitDrawerOverlay = null
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun showSplitPairDrawerPopup(pairs: List<SplitAppPair>) {
+        if (pairs.isEmpty()) return
+        if (splitDrawerOverlay != null) {
+            dismissSplitPairDrawer()
+            return
+        }
+        val isLight = currentSettings.themeMode == NavThemeMode.LIGHT_DAY
+        val accentViolet = Color.parseColor("#C084FC")
+        val cardBg = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(18).toFloat()
+            setColor(if (isLight) Color.argb(242, 248, 250, 252) else Color.argb(242, 24, 24, 28))
+            setStroke(dp(1), withAlpha(accentViolet, 175))
+        }
+        val titleColor = if (isLight) Color.parseColor("#111827") else Color.WHITE
+        val subtitleColor = if (isLight) Color.parseColor("#4B5563") else Color.parseColor("#CBD5E1")
+
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = cardBg
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val titleTv = TextView(this).apply {
+            text = getString(R.string.split_drawer_title, pairs.size)
+            setTextColor(titleColor)
+            typeface = Typeface.DEFAULT_BOLD
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+        }
+        val closeBtn = TextView(this).apply {
+            text = "✕"
+            setTextColor(subtitleColor)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setPadding(dp(10), dp(2), dp(4), dp(2))
+            setOnClickListener { dismissSplitPairDrawer() }
+        }
+        header.addView(titleTv, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        header.addView(closeBtn)
+        card.addView(
+            header,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(6) }
+        )
+
+        pairs.forEachIndexed { idx, pair ->
+            val pkgA = pair.primaryPkg ?: return@forEachIndexed
+            val pkgB = pair.secondaryPkg ?: return@forEachIndexed
+            val iconA = runCatching { packageManager.getApplicationIcon(pkgA) }.getOrNull() ?: return@forEachIndexed
+            val iconB = runCatching { packageManager.getApplicationIcon(pkgB) }.getOrNull() ?: return@forEachIndexed
+            val labelA = runCatching {
+                packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkgA, 0)).toString()
+            }.getOrDefault(pkgA)
+            val labelB = runCatching {
+                packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkgB, 0)).toString()
+            }.getOrDefault(pkgB)
+
+            val rowBg = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(12).toFloat()
+                setColor(if (isLight) Color.argb(18, 15, 23, 42) else Color.argb(28, 255, 255, 255))
+            }
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = rowBg
+                setPadding(dp(8), dp(7), dp(10), dp(7))
+                setOnClickListener {
+                    dismissSplitPairDrawer()
+                    launchSplitPair(idx)
+                }
+            }
+            val ivA = buildCircularAppIconView(iconA, dp(24), isLight)
+            val ivB = buildCircularAppIconView(iconB, dp(24), isLight)
+            val sep = TextView(this).apply {
+                text = "+"
+                setTextColor(accentViolet)
+                typeface = Typeface.DEFAULT_BOLD
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setPadding(dp(4), 0, dp(4), 0)
+            }
+            val textTv = TextView(this).apply {
+                text = "$labelA + $labelB"
+                setTextColor(titleColor)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }
+            row.addView(ivA, LinearLayout.LayoutParams(dp(24), dp(24)))
+            row.addView(sep)
+            row.addView(ivB, LinearLayout.LayoutParams(dp(24), dp(24)))
+            row.addView(
+                textTv,
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginStart = dp(8)
+                }
+            )
+            card.addView(
+                row,
+                LinearLayout.LayoutParams(dp(240), LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    if (idx > 0) topMargin = dp(5)
+                }
+            )
+        }
+
+        card.setOnTouchListener { _, event ->
+            if (event.action == MotionEvent.ACTION_OUTSIDE) {
+                dismissSplitPairDrawer()
+                true
+            } else false
+        }
+
+        val drawerGravity = when (currentSettings.dockEdge) {
+            NavDockEdge.RIGHT -> Gravity.END or Gravity.CENTER_VERTICAL
+            NavDockEdge.LEFT -> Gravity.START or Gravity.CENTER_VERTICAL
+            else -> Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+        }
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = drawerGravity
+            if (currentSettings.isVerticalBar()) {
+                x = dp(currentSettings.barThicknessDp + 8)
+            } else {
+                y = dp(currentSettings.barThicknessDp + 10)
+            }
+        }
+        runCatching {
+            windowManager.addView(card, params)
+            splitDrawerOverlay = card
+        }
+    }
+
+    private fun buildSingleSplitPairPill(
+        pair: SplitAppPair,
+        pairIndex: Int,
+        isVertical: Boolean,
+        breadthPx: Int,
+        iconDp: Int,
+        isLight: Boolean,
+        haptic: Boolean,
+        allowDrag: Boolean
+    ): View? {
+        val pkgA = pair.primaryPkg ?: return null
+        val pkgB = pair.secondaryPkg ?: return null
         val iconA = runCatching { packageManager.getApplicationIcon(pkgA) }.getOrNull() ?: return null
         val iconB = runCatching { packageManager.getApplicationIcon(pkgB) }.getOrNull() ?: return null
 
@@ -1191,7 +1491,7 @@ class CarNavAccessibilityService : AccessibilityService() {
             gravity = Gravity.CENTER
             background = normalBg
             contentDescription = getString(R.string.nav_split_pair)
-            setPadding(dp(6), dp(3), dp(6), dp(3))
+            setPadding(dp(5), dp(3), dp(5), dp(3))
         }
         val iconPx = dp(iconDp)
 
@@ -1207,7 +1507,7 @@ class CarNavAccessibilityService : AccessibilityService() {
             if (isVertical) LinearLayout.LayoutParams(dp(14), dp(1)).apply {
                 topMargin = dp(2); bottomMargin = dp(2)
             } else LinearLayout.LayoutParams(dp(1), dp(14)).apply {
-                marginStart = dp(4); marginEnd = dp(4)
+                marginStart = dp(3); marginEnd = dp(3)
             }
         )
         pill.addView(ivB, LinearLayout.LayoutParams(iconPx, iconPx))
@@ -1226,7 +1526,7 @@ class CarNavAccessibilityService : AccessibilityService() {
             restoreStrokeColor = normalStroke,
             allowDrag = allowDrag,
             haptic = haptic,
-            onClick = { launchSplitPair() },
+            onClick = { launchSplitPair(pairIndex) },
             onLongClick = { openHostSettingsApp() },
             onSwipeOutward = { tuckToSlimHandle() }
         )
@@ -1250,7 +1550,7 @@ class CarNavAccessibilityService : AccessibilityService() {
             orientation = LinearLayout.VERTICAL
             gravity = if (isVertical) Gravity.CENTER_HORIZONTAL else Gravity.END
             background = pressBg
-            setPadding(dp(6), 0, dp(6), 0)
+            if (isVertical) setPadding(dp(2), 0, dp(2), 0) else setPadding(dp(6), 0, dp(6), 0)
             contentDescription = getString(R.string.nav_clock)
         }
 
@@ -1306,7 +1606,7 @@ class CarNavAccessibilityService : AccessibilityService() {
             includeFontPadding = false
             maxLines = 1
             gravity = Gravity.CENTER
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isVertical) 14f else 22f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isVertical) 13f else 22f)
         }
         val dateText = SubtitleTextView(this).apply {
             setOutlineWidthDp(2.6f)
@@ -1315,7 +1615,7 @@ class CarNavAccessibilityService : AccessibilityService() {
             includeFontPadding = false
             maxLines = 1
             gravity = Gravity.CENTER
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isVertical) 12f else 22f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isVertical) 11.5f else 22f)
         }
 
         bottomRow.addView(
@@ -1427,7 +1727,11 @@ class CarNavAccessibilityService : AccessibilityService() {
         val isEnglish = Locale.getDefault().language == "en"
 
         updateClockTimeColonOnly(nowMs)
-        dateView.text = ClockCyclePolicy.formatWeekdayDate(nowMs, isEnglish)
+        dateView.text = if (currentSettings.isVerticalBar()) {
+            ClockCyclePolicy.formatCompactDate(nowMs)
+        } else {
+            ClockCyclePolicy.formatWeekdayDate(nowMs, isEnglish)
+        }
         val dayCategory = ClockCyclePolicy.weekdayColorCategory(nowMs)
         dateView.setTextColor(ClockCyclePolicy.weekdayColorHex(dayCategory))
 
@@ -1612,7 +1916,7 @@ class CarNavAccessibilityService : AccessibilityService() {
             orientation = if (isVertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        val tileSize = dp((iconDp + 8).coerceAtLeast(34))
+        val tileSize = dp((iconDp + if (isVertical) 5 else 8).coerceAtLeast(if (isVertical) 28 else 34))
         val iconPx = dp(iconDp)
         val appAccent = Color.parseColor("#38BDF8")
 
@@ -1655,7 +1959,7 @@ class CarNavAccessibilityService : AccessibilityService() {
                 if (isVertical) tileSize else breadthPx
             ).apply {
                 if (idx > 0) {
-                    if (isVertical) topMargin = dp(4) else marginStart = dp(4)
+                    if (isVertical) topMargin = dp(2) else marginStart = dp(4)
                 }
             }
             strip.addView(holder, lp)
@@ -1765,7 +2069,16 @@ class CarNavAccessibilityService : AccessibilityService() {
                     NavAction.ALL_APPS -> openHostSettingsApp()
                     NavAction.BACK -> temporarilyHideBar()
                     NavAction.HOME -> executeHomeLongPress()
-                    NavAction.SPLIT_SCREEN -> if (currentSettings.splitPairEnabled) launchSplitPair() else executeNavAction(NavAction.RECENTS)
+                    NavAction.SPLIT_SCREEN -> if (currentSettings.splitPairEnabled) {
+                        val validPairs = displaySplitPairs.filter { it.isComplete }
+                        if (currentSettings.isVerticalBar() && validPairs.size > 1) {
+                            showSplitPairDrawerPopup(validPairs)
+                        } else {
+                            launchSplitPair(0)
+                        }
+                    } else {
+                        executeNavAction(NavAction.RECENTS)
+                    }
                     NavAction.RECENTS -> executeNavAction(NavAction.SPLIT_SCREEN)
                 }
             },
@@ -2215,13 +2528,13 @@ class CarNavAccessibilityService : AccessibilityService() {
         val settings: NavSettings,
         val recent: List<String>,
         val pinnedPair: Pair<List<String>, Boolean>,
-        val splitPair: Triple<String?, String?, Boolean>,
+        val splitPairsSnap: NavPreferencesStore.SplitPairsSnapshot,
         val road: String?
     )
 
     private data class RenderKey(
         val settings: NavSettings,
         val quickPackages: List<String>,
-        val splitPair: Pair<String?, String?>
+        val splitPairs: List<SplitAppPair>
     )
 }

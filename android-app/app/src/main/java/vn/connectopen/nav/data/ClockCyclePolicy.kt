@@ -44,6 +44,9 @@ object ClockCyclePolicy {
     fun formatDigitalTime(nowMs: Long): String =
         SimpleDateFormat("HH:mm", Locale.US).format(Date(nowMs))
 
+    fun formatCompactDate(nowMs: Long): String =
+        SimpleDateFormat("dd/MM", Locale.US).format(Date(nowMs))
+
     fun formatWeekdayDate(nowMs: Long, isEnglish: Boolean): String {
         val cal = Calendar.getInstance().apply { timeInMillis = nowMs }
         val dayPrefix = weekdayPrefix(cal.get(Calendar.DAY_OF_WEEK), isEnglish)

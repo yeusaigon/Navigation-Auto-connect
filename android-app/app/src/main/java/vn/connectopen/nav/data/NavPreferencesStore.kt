@@ -41,6 +41,8 @@ class NavPreferencesStore(private val context: Context) {
         val SPLIT_PAIR_PRIMARY = stringPreferencesKey("split_pair_primary")
         val SPLIT_PAIR_SECONDARY = stringPreferencesKey("split_pair_secondary")
         val SPLIT_PAIR_CUSTOMIZED = booleanPreferencesKey("split_pair_customized")
+        val SPLIT_PAIRS_SPEC = stringPreferencesKey("split_pairs_spec")
+        val SPLIT_PAIRS_CUSTOMIZED = booleanPreferencesKey("split_pairs_customized")
         val VISIBILITY_MODE = stringPreferencesKey("visibility_mode")
         val AUTO_HIDE_SEC = intPreferencesKey("auto_hide_sec")
         val AUTO_DODGE_KEYBOARD = booleanPreferencesKey("auto_dodge_keyboard")
@@ -69,6 +71,24 @@ class NavPreferencesStore(private val context: Context) {
 
     val pinnedAppsFlow: Flow<Pair<List<String>, Boolean>> = context.navDataStore.data.map { prefs ->
         parseCsv(prefs[Keys.PINNED_APPS_CSV]) to (prefs[Keys.PINNED_APPS_CUSTOMIZED] ?: false)
+    }
+
+    data class SplitPairsSnapshot(
+        val pairs: List<SplitAppPair>,
+        val hasCustomizedPairs: Boolean,
+        val legacyPrimary: String?,
+        val legacySecondary: String?,
+        val hasLegacyCustomized: Boolean
+    )
+
+    val splitPairsFlow: Flow<SplitPairsSnapshot> = context.navDataStore.data.map { prefs ->
+        SplitPairsSnapshot(
+            pairs = RecentAppsPolicy.parseSplitPairs(prefs[Keys.SPLIT_PAIRS_SPEC]),
+            hasCustomizedPairs = prefs[Keys.SPLIT_PAIRS_CUSTOMIZED] ?: false,
+            legacyPrimary = prefs[Keys.SPLIT_PAIR_PRIMARY]?.takeIf { it.isNotBlank() },
+            legacySecondary = prefs[Keys.SPLIT_PAIR_SECONDARY]?.takeIf { it.isNotBlank() },
+            hasLegacyCustomized = prefs[Keys.SPLIT_PAIR_CUSTOMIZED] ?: false
+        )
     }
 
     val splitPairFlow: Flow<Triple<String?, String?, Boolean>> = context.navDataStore.data.map { prefs ->
@@ -112,6 +132,18 @@ class NavPreferencesStore(private val context: Context) {
         context.navDataStore.edit { prefs ->
             prefs[Keys.PINNED_APPS_CSV] = packages.distinct().joinToString(",")
             prefs[Keys.PINNED_APPS_CUSTOMIZED] = true
+        }
+    }
+
+    suspend fun saveSplitPairs(pairs: List<SplitAppPair>) {
+        val limited = pairs.take(NavSettings.MAX_SPLIT_PAIRS)
+        context.navDataStore.edit { prefs ->
+            prefs[Keys.SPLIT_PAIRS_SPEC] = RecentAppsPolicy.serializeSplitPairs(limited)
+            prefs[Keys.SPLIT_PAIRS_CUSTOMIZED] = true
+            val first = limited.firstOrNull()
+            prefs[Keys.SPLIT_PAIR_PRIMARY] = first?.primaryPkg.orEmpty()
+            prefs[Keys.SPLIT_PAIR_SECONDARY] = first?.secondaryPkg.orEmpty()
+            prefs[Keys.SPLIT_PAIR_CUSTOMIZED] = true
         }
     }
 

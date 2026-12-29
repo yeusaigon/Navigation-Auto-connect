@@ -26,6 +26,7 @@ import vn.connectopen.nav.data.NavVisibilityMode
 import vn.connectopen.nav.data.RecentAppsPolicy
 import vn.connectopen.nav.data.RoadLocationFormatter
 import vn.connectopen.nav.data.SpeechTimePolicy
+import vn.connectopen.nav.data.SplitAppPair
 import vn.connectopen.nav.data.TopBannerMode
 import vn.connectopen.nav.data.TopBannerSlotType
 import vn.connectopen.nav.data.WeekdayColorCategory
@@ -384,6 +385,53 @@ class NavSettingsTest {
         assertTrue(GitHubUpdateChecker.isNewerVersion("11", "1.9.0"))
         assertTrue(GitHubUpdateChecker.isNewerVersion("12", "11"))
         assertFalse(GitHubUpdateChecker.isNewerVersion("11", "11"))
+    }
+
+    @Test
+    fun `resolveSplitPairs yields 3 distinct car pairs by default and supports adding 4th`() {
+        val installed = listOf(
+            "com.google.android.apps.maps",
+            "com.google.android.youtube",
+            "vn.personal.vohradio",
+            "com.spotify.music",
+            "com.zing.mp3"
+        )
+        val resolved = RecentAppsPolicy.resolveSplitPairs(
+            pairs = emptyList(),
+            hasCustomizedPairs = false,
+            legacyPrimaryPkg = null,
+            legacySecondaryPkg = null,
+            hasLegacyCustomized = false,
+            installedLaunchables = installed
+        )
+        assertEquals(3, resolved.size)
+        assertTrue(resolved.all { it.isComplete })
+        assertEquals(3, resolved.map { it.primaryPkg to it.secondaryPkg }.distinct().size)
+
+        val encoded = RecentAppsPolicy.serializeSplitPairs(resolved)
+        val decoded = RecentAppsPolicy.parseSplitPairs(encoded)
+        assertEquals(resolved, decoded)
+
+        val four = RecentAppsPolicy.addSplitPairSlot(resolved, installed)
+        assertEquals(4, four.size)
+        assertTrue(four.last().isComplete)
+        assertEquals(4, four.map { it.primaryPkg to it.secondaryPkg }.distinct().size)
+
+        val updated = RecentAppsPolicy.updateSplitPairAt(
+            four,
+            index = 1,
+            primaryPkg = "com.spotify.music",
+            secondaryPkg = "vn.personal.vohradio"
+        )
+        assertEquals(SplitAppPair("com.spotify.music", "vn.personal.vohradio"), updated[1])
+    }
+
+    @Test
+    fun `compact date formats ddMM for narrow left or right vertical edge`() {
+        val cal = Calendar.getInstance().apply {
+            set(2026, Calendar.DECEMBER, 29, 18, 0, 0)
+        }
+        assertEquals("29/12", ClockCyclePolicy.formatCompactDate(cal.timeInMillis))
     }
 
     @Test

@@ -34,7 +34,7 @@
 
     <string name="section_position_style">Position, Corner &amp; Transparency</string>
     <string name="label_dock_edge">Dock position</string>
-    <string name="edge_bottom">Bottom</string>
+    <string name="edge_bottom">Bottom (Priority)</string>
     <string name="edge_left">Left</string>
     <string name="edge_right">Right</string>
     <string name="edge_floating">Floating</string>
@@ -123,8 +123,12 @@
     <string name="section_gestures_tip">Smart Bar Gestures</string>
     <string name="gestures_tip_body">• Left-corner ⊞ button: Opens your default launcher drawer (e.g. Nova Launcher).\n• Split Pair badge [App1|App2] or hold ◫: Launch your preset 2-app split screen in 1 tap.\n• Right-corner Clock: Blinking digital clock + equal-size Weekday/Date (Amber / Green Sat / Red Sun) with road &amp; holiday tags; tap for Settings.\n• Swipe toward edge: Tuck into slim handle · Double-tap ▢: Quick-switch last two apps.</string>
 
-    <string name="section_split_pair">1-Tap Split-Screen App Pair</string>
-    <string name="split_pair_desc">Tap the mini dual-app shortcut (or long-press ◫) to launch two preset apps side by side (e.g., Maps + FM Connect).</string>
+    <string name="section_split_pair">1-Tap Split-Screen App Pairs</string>
+    <string name="split_pair_desc">Tap any dual-app badge (up to 4 pairs, 3 by default e.g. Maps + YouTube, Maps + Radio) or long-press ◫ to launch Pair 1.</string>
+    <string name="split_pair_title_index">Pair %1$d</string>
+    <string name="btn_add_split_pair">+ Add Split Pair (%1$d/%2$d)</string>
+    <string name="btn_remove_split_pair">Remove</string>
+    <string name="btn_test_split_short">Run</string>
     <string name="split_slot_left">Left / Top App</string>
     <string name="split_slot_right">Right / Bottom App</string>
     <string name="split_slot_empty">Pick app</string>
@@ -137,6 +141,8 @@
     <string name="btn_test_split_pair">Test split pair: %1$s + %2$s</string>
     <string name="cd_swap_split">Swap left and right apps</string>
     <string name="nav_split_pair">Launch split-screen pair</string>
+    <string name="split_drawer_title">Split-Screen Pairs (%1$d)</string>
+    <string name="note_vertical_edge_adaptive">Left/Right edges are shorter than the bottom bar: keys tighten automatically, date simplifies to dd/MM, and extra split pairs tuck into a +N quick-pick deck.</string>
     <string name="toast_split_pair_missing">Please select both apps in Nav Connect Settings</string>
     <string name="toast_split_not_supported">This head unit or app does not support split screen</string>
 

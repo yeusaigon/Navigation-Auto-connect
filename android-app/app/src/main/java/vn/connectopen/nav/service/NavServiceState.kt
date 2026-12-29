@@ -39,8 +39,8 @@ object NavServiceState {
         return activeService?.executeNavAction(action) ?: false
     }
 
-    fun triggerSplitPair(): Boolean {
-        return activeService?.launchSplitPair() ?: false
+    fun triggerSplitPair(index: Int = 0): Boolean {
+        return activeService?.launchSplitPair(index) ?: false
     }
 
     fun triggerSpeakTimeNow(): Boolean {

@@ -39,6 +39,7 @@ import vn.connectopen.nav.data.NavThemeMode
 import vn.connectopen.nav.data.NavVisibilityMode
 import vn.connectopen.nav.data.RecentAppsPolicy
 import vn.connectopen.nav.data.RoadLocationService
+import vn.connectopen.nav.data.SplitAppPair
 import vn.connectopen.nav.data.TopBannerMode
 import vn.connectopen.nav.service.NavServiceState
 
@@ -56,7 +57,7 @@ data class NavDashboardUiState(
     val defaultLauncherLabel: String? = null,
     val installedApps: List<InstalledAppItem> = emptyList(),
     val effectivePinnedPackages: List<String> = emptyList(),
-    val effectiveSplitPair: Pair<String?, String?> = null to null,
+    val effectiveSplitPairs: List<SplitAppPair> = emptyList(),
     val roadLabel: String? = null,
     val hasLocationPermission: Boolean = false,
     val isIgnoringBatteryOptimizations: Boolean = false,
@@ -141,7 +142,7 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
     val uiState: StateFlow<NavDashboardUiState> = combine(
         store.settingsFlow,
         store.pinnedAppsFlow,
-        store.splitPairFlow,
+        store.splitPairsFlow,
         store.roadLabelFlow,
         installedAppsFlow,
         statusSliceFlow,
@@ -150,8 +151,7 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
         val settings = values[0] as NavSettings
         @Suppress("UNCHECKED_CAST")
         val pinnedPair = values[1] as Pair<List<String>, Boolean>
-        @Suppress("UNCHECKED_CAST")
-        val splitTriple = values[2] as Triple<String?, String?, Boolean>
+        val splitPairsSnap = values[2] as NavPreferencesStore.SplitPairsSnapshot
         val roadLabel = values[3] as String?
         @Suppress("UNCHECKED_CAST")
         val installed = values[4] as List<InstalledAppItem>
@@ -166,10 +166,12 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
             installedLaunchables = installedPkgs,
             maxCount = maxSlots
         )
-        val effectiveSplit = RecentAppsPolicy.resolveSplitPair(
-            primaryPkg = splitTriple.first,
-            secondaryPkg = splitTriple.second,
-            hasCustomizedPair = splitTriple.third,
+        val effectiveSplits = RecentAppsPolicy.resolveSplitPairs(
+            pairs = splitPairsSnap.pairs,
+            hasCustomizedPairs = splitPairsSnap.hasCustomizedPairs,
+            legacyPrimaryPkg = splitPairsSnap.legacyPrimary,
+            legacySecondaryPkg = splitPairsSnap.legacySecondary,
+            hasLegacyCustomized = splitPairsSnap.hasLegacyCustomized,
             installedLaunchables = installedPkgs
         )
 
@@ -181,7 +183,7 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
             defaultLauncherLabel = status.launcherLabel,
             installedApps = installed,
             effectivePinnedPackages = effectivePinned,
-            effectiveSplitPair = effectiveSplit,
+            effectiveSplitPairs = effectiveSplits,
             roadLabel = roadLabel,
             hasLocationPermission = status.hasLocation,
             isIgnoringBatteryOptimizations = status.ignoringBattery,
@@ -392,30 +394,59 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
     fun setSplitPairShortcutPosition(pos: NavSplitPairShortcutPosition) =
         update { it.copy(splitPairShortcutPosition = pos) }
 
-    fun setSplitPairPrimary(packageName: String) {
+    fun setSplitPairPrimary(pairIndex: Int, packageName: String) {
         viewModelScope.launch {
-            val current = uiState.value.effectiveSplitPair
-            val secondary = if (current.second == packageName) current.first else current.second
-            store.saveSplitPair(packageName, secondary)
+            val currentList = uiState.value.effectiveSplitPairs
+            val target = currentList.getOrNull(pairIndex) ?: SplitAppPair(null, null)
+            val secondary = if (target.secondaryPkg == packageName) target.primaryPkg else target.secondaryPkg
+            val updated = RecentAppsPolicy.updateSplitPairAt(currentList, pairIndex, packageName, secondary)
+            store.saveSplitPairs(updated)
         }
     }
 
-    fun setSplitPairSecondary(packageName: String) {
+    fun setSplitPairSecondary(pairIndex: Int, packageName: String) {
         viewModelScope.launch {
-            val current = uiState.value.effectiveSplitPair
-            val primary = if (current.first == packageName) current.second else current.first
-            store.saveSplitPair(primary, packageName)
+            val currentList = uiState.value.effectiveSplitPairs
+            val target = currentList.getOrNull(pairIndex) ?: SplitAppPair(null, null)
+            val primary = if (target.primaryPkg == packageName) target.secondaryPkg else target.primaryPkg
+            val updated = RecentAppsPolicy.updateSplitPairAt(currentList, pairIndex, primary, packageName)
+            store.saveSplitPairs(updated)
         }
     }
 
-    fun swapSplitPairApps() {
+    fun swapSplitPairApps(pairIndex: Int) {
         viewModelScope.launch {
-            val current = uiState.value.effectiveSplitPair
-            store.saveSplitPair(current.second, current.first)
+            val currentList = uiState.value.effectiveSplitPairs
+            val target = currentList.getOrNull(pairIndex) ?: return@launch
+            val updated = RecentAppsPolicy.updateSplitPairAt(
+                currentList,
+                pairIndex,
+                target.secondaryPkg,
+                target.primaryPkg
+            )
+            store.saveSplitPairs(updated)
         }
     }
 
-    fun testSplitPair(): Boolean = NavServiceState.triggerSplitPair()
+    fun addSplitPairSlot() {
+        viewModelScope.launch {
+            val currentList = uiState.value.effectiveSplitPairs
+            val installedPkgs = uiState.value.installedApps.map { it.packageName }
+            val updated = RecentAppsPolicy.addSplitPairSlot(currentList, installedPkgs)
+            store.saveSplitPairs(updated)
+        }
+    }
+
+    fun removeSplitPairSlot(pairIndex: Int) {
+        viewModelScope.launch {
+            val currentList = uiState.value.effectiveSplitPairs
+            if (currentList.size <= 1 || pairIndex !in currentList.indices) return@launch
+            val updated = currentList.filterIndexed { idx, _ -> idx != pairIndex }
+            store.saveSplitPairs(updated)
+        }
+    }
+
+    fun testSplitPair(pairIndex: Int = 0): Boolean = NavServiceState.triggerSplitPair(pairIndex)
     fun testSpeakTimeNow(): Boolean = NavServiceState.triggerSpeakTimeNow()
 
     fun setVisibilityMode(mode: NavVisibilityMode) = update { it.copy(visibilityMode = mode, isCollapsed = false) }

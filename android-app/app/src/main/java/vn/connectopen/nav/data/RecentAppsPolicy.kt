@@ -41,6 +41,178 @@ object RecentAppsPolicy {
         "com.zing.mp3"
     )
 
+    private val DEFAULT_SPLIT_RECIPES: List<Pair<List<String>, List<String>>> = listOf(
+        PREFERRED_NAV_SPLIT_PRIMARY to listOf(
+            "com.google.android.youtube",
+            "com.spotify.music",
+            "com.zing.mp3",
+            "vn.personal.vohradio",
+            "vn.connectopen.pod"
+        ),
+        PREFERRED_NAV_SPLIT_PRIMARY to listOf(
+            "vn.personal.vohradio",
+            "vn.connectopen.pod",
+            "com.zing.mp3",
+            "com.spotify.music",
+            "com.google.android.youtube"
+        ),
+        listOf(
+            "com.google.android.youtube",
+            "com.spotify.music",
+            "com.zing.mp3",
+            "vn.connectopen.care"
+        ) to listOf(
+            "vn.personal.vohradio",
+            "vn.connectopen.pod",
+            "vn.connectopen.doc",
+            "com.google.android.apps.maps"
+        )
+    )
+
+    fun parseSplitPairs(raw: String?): List<SplitAppPair> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return raw.split(';')
+            .mapNotNull { entry ->
+                val parts = entry.split('|')
+                val left = parts.getOrNull(0)?.trim()?.takeIf { it.isNotEmpty() }
+                val right = parts.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() }
+                if (left == null && right == null) null else SplitAppPair(left, right)
+            }
+            .take(NavSettings.MAX_SPLIT_PAIRS)
+    }
+
+    fun serializeSplitPairs(pairs: List<SplitAppPair>): String =
+        pairs.take(NavSettings.MAX_SPLIT_PAIRS)
+            .joinToString(";") { "${it.primaryPkg.orEmpty()}|${it.secondaryPkg.orEmpty()}" }
+
+    /**
+     * Resolves 3 default (or 1..4 user-customized) distinct split-screen app pairs.
+     * Backward-compatible with legacy single-pair preferences.
+     */
+    fun resolveSplitPairs(
+        pairs: List<SplitAppPair>,
+        hasCustomizedPairs: Boolean,
+        legacyPrimaryPkg: String?,
+        legacySecondaryPkg: String?,
+        hasLegacyCustomized: Boolean,
+        installedLaunchables: List<String>,
+        extraIgnored: Set<String> = emptySet(),
+        defaultCount: Int = NavSettings.DEFAULT_SPLIT_PAIRS_COUNT
+    ): List<SplitAppPair> {
+        val installedSet = installedLaunchables.toSet()
+        fun cleanPkg(pkg: String?): String? =
+            pkg?.takeIf { it in installedSet && it !in SYSTEM_IGNORED_PACKAGES && it !in extraIgnored }
+
+        if (hasCustomizedPairs) {
+            val cleaned = pairs.take(NavSettings.MAX_SPLIT_PAIRS).mapNotNull { pair ->
+                val p = cleanPkg(pair.primaryPkg)
+                val s = cleanPkg(pair.secondaryPkg)?.takeIf { it != p }
+                if (p == null && s == null) null else SplitAppPair(p, s)
+            }
+            if (cleaned.isNotEmpty()) return cleaned
+        }
+
+        val targetCount = defaultCount.coerceIn(1, NavSettings.MAX_SPLIT_PAIRS)
+        val result = ArrayList<SplitAppPair>(targetCount)
+        val usedSignatures = HashSet<Pair<String, String>>()
+
+        fun addIfDistinct(p: String?, s: String?): Boolean {
+            if (p == null || s == null || p == s) return false
+            val sig = p to s
+            if (sig in usedSignatures) return false
+            usedSignatures.add(sig)
+            result.add(SplitAppPair(p, s))
+            return true
+        }
+
+        if (hasLegacyCustomized) {
+            val lp = cleanPkg(legacyPrimaryPkg)
+            val ls = cleanPkg(legacySecondaryPkg)?.takeIf { it != lp }
+            if (lp != null && ls != null) {
+                addIfDistinct(lp, ls)
+            }
+        }
+
+        val candidates = installedLaunchables.filter {
+            it !in SYSTEM_IGNORED_PACKAGES && it !in extraIgnored
+        }
+
+        for ((leftPrefs, rightPrefs) in DEFAULT_SPLIT_RECIPES) {
+            if (result.size >= targetCount) break
+            val left = leftPrefs.firstOrNull { it in installedSet && it !in extraIgnored }
+                ?: candidates.firstOrNull()
+            val right = rightPrefs.firstOrNull { it in installedSet && it !in extraIgnored && it != left }
+                ?: candidates.firstOrNull { it != left && (left to it) !in usedSignatures }
+            addIfDistinct(left, right)
+        }
+
+        outer@ for (i in candidates.indices) {
+            for (j in candidates.indices) {
+                if (result.size >= targetCount) break@outer
+                if (i == j) continue
+                addIfDistinct(candidates[i], candidates[j])
+            }
+        }
+
+        if (result.isEmpty()) {
+            val fallback = resolveSplitPair(
+                primaryPkg = legacyPrimaryPkg,
+                secondaryPkg = legacySecondaryPkg,
+                hasCustomizedPair = hasLegacyCustomized,
+                installedLaunchables = installedLaunchables,
+                extraIgnored = extraIgnored
+            )
+            if (fallback.first != null || fallback.second != null) {
+                result.add(SplitAppPair(fallback.first, fallback.second))
+            }
+        }
+        return result
+    }
+
+    fun updateSplitPairAt(
+        current: List<SplitAppPair>,
+        index: Int,
+        primaryPkg: String?,
+        secondaryPkg: String?
+    ): List<SplitAppPair> {
+        val mutable = current.toMutableList()
+        while (mutable.size <= index && mutable.size < NavSettings.MAX_SPLIT_PAIRS) {
+            mutable.add(SplitAppPair(null, null))
+        }
+        if (index in mutable.indices) {
+            val safeSecondary = secondaryPkg?.takeIf { it != primaryPkg }
+            mutable[index] = SplitAppPair(primaryPkg, safeSecondary)
+        }
+        return mutable.take(NavSettings.MAX_SPLIT_PAIRS)
+    }
+
+    fun addSplitPairSlot(
+        current: List<SplitAppPair>,
+        installedLaunchables: List<String>,
+        extraIgnored: Set<String> = emptySet()
+    ): List<SplitAppPair> {
+        if (current.size >= NavSettings.MAX_SPLIT_PAIRS) return current
+        val existingSigs = current.mapNotNull {
+            val p = it.primaryPkg
+            val s = it.secondaryPkg
+            if (p != null && s != null) p to s else null
+        }.toSet()
+        val candidates = installedLaunchables.filter {
+            it !in SYSTEM_IGNORED_PACKAGES && it !in extraIgnored
+        }
+        var nextPair: SplitAppPair? = null
+        outer@ for (p in candidates) {
+            for (s in candidates) {
+                if (p != s && (p to s) !in existingSigs) {
+                    nextPair = SplitAppPair(p, s)
+                    break@outer
+                }
+            }
+        }
+        val toAdd = nextPair ?: SplitAppPair(candidates.getOrNull(0), candidates.getOrNull(1))
+        return (current + toAdd).take(NavSettings.MAX_SPLIT_PAIRS)
+    }
+
     /**
      * Resolves a valid pair of distinct installed apps for 1-tap split screen.
      */

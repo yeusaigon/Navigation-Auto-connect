@@ -34,7 +34,7 @@
 
     <string name="section_position_style">Vị trí, Dồn góc &amp; Nền trong suốt</string>
     <string name="label_dock_edge">Vị trí neo thanh</string>
-    <string name="edge_bottom">Cạnh dưới</string>
+    <string name="edge_bottom">Cạnh dưới (Ưu tiên)</string>
     <string name="edge_left">Cạnh trái</string>
     <string name="edge_right">Cạnh phải</string>
     <string name="edge_floating">Nổi tự do</string>
@@ -123,8 +123,12 @@
     <string name="section_gestures_tip">Thao tác thông minh trên thanh</string>
     <string name="gestures_tip_body">• Phím góc trái ⊞: Tự ưu tiên mở ngăn kéo ứng dụng của Launcher mặc định (Nova Launcher…).\n• Phím tắt cặp đôi [App1|App2] hoặc giữ ◫: Mở chia đôi màn hình 2 app cố định chỉ bằng 1 chạm.\n• Góc phải Đồng hồ: Xem giờ điện tử chớp : + Thứ/Ngày cùng cỡ (Vàng hổ phách / T7 Xanh lá / CN Đỏ) kèm tên đường &amp; ngày lễ; chạm để mở Cài đặt.\n• Vuốt ra mép: Thu gọn thành vạch mảnh · Chạm đúp ▢: Nhảy qua lại 2 app gần nhất.</string>
 
-    <string name="section_split_pair">Cặp Chia đôi màn hình 1 chạm</string>
-    <string name="split_pair_desc">Chạm 1 lần vào phím tắt kép (hoặc nhấn giữ phím ◫) để mở cố định 2 ứng dụng song song trên màn hình xe (ví dụ: Bản đồ + FM Connect).</string>
+    <string name="section_split_pair">Các cặp Chia đôi màn hình 1 chạm</string>
+    <string name="split_pair_desc">Chạm 1 lần vào từng phím tắt kép (tối đa 4 cặp, mặc định 3 cặp như Bản đồ + YouTube, Bản đồ + FM…) hoặc nhấn giữ ◫ để mở Cặp 1.</string>
+    <string name="split_pair_title_index">Cặp %1$d</string>
+    <string name="btn_add_split_pair">+ Thêm cặp chia đôi (%1$d/%2$d)</string>
+    <string name="btn_remove_split_pair">Xóa</string>
+    <string name="btn_test_split_short">Thử</string>
     <string name="split_slot_left">Nửa Trái / Trên</string>
     <string name="split_slot_right">Nửa Phải / Dưới</string>
     <string name="split_slot_empty">Chọn app</string>
@@ -137,6 +141,8 @@
     <string name="btn_test_split_pair">Thử chia đôi: %1$s + %2$s</string>
     <string name="cd_swap_split">Đổi bên trái và phải</string>
     <string name="nav_split_pair">Chia đôi cặp ứng dụng</string>
+    <string name="split_drawer_title">Chọn cặp chia đôi (%1$d)</string>
+    <string name="note_vertical_edge_adaptive">Lề Trái/Phải thường ngắn hơn đáy ngang: thanh tự thu gọn phím, rút gọn ngày còn dd/MM và gom các cặp chia đôi thành Cặp 1 + nút +N mở bảng chọn nhanh.</string>
     <string name="toast_split_pair_missing">Hãy chọn đủ 2 ứng dụng trong Cài đặt Nav Connect</string>
     <string name="toast_split_not_supported">Đầu xe hiện tại chưa bật hoặc không hỗ trợ chia đôi app này</string>
 

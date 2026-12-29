@@ -2,7 +2,10 @@
 
 Thanh điều hướng buồng lái trong suốt `0%` dành cho **đầu màn hình Android trên xe hơi**, thuộc hệ sinh thái **Connect Open** (`Phan Minh Trí`).
 
-## Tính năng nổi bật (`v11` — Build 11)
+## Tính năng nổi bật (`v12` — Build 12)
+- **Đa cặp Chia đôi màn hình 1 chạm (mặc định 3 cặp, tối đa 4 cặp) & Tối ưu lề Trái/Phải:**
+  - Chọn sẵn nhiều cặp như **Bản đồ + YouTube**, **Bản đồ + FM**, **YouTube + Nhạc** (tối đa 4 cặp); chạm 1 lần trên thanh **Cạnh dưới (Ưu tiên)** để mở ngay cặp tương ứng.
+  - Khi neo ở **Lề Trái / Phải** (màn hình xe ngắn theo chiều dọc), thanh tự tinh gọn phím, rút gọn ngày còn `dd/MM` và gom cặp chia đôi thành nút **Cặp 1** + nút **`+N`** mở bảng nổi chọn nhanh 3–4 cặp mà không tràn khung.
 - **4 Bộ biểu tượng nút bấm cá tính (`NavIconPack`):**
   - Cho phép đổi trực tiếp trong **Phím & Ứng dụng** (Sidebar Cài đặt Apple) với xem trước trực tiếp: **Automotive Pro** (viền công thái học), **Apple Đặc khối** (khối đặc bo tròn), **Cyber HUD** (kỹ thuật vát cạnh phát sáng), và **Phím Vô-lăng** (khung phím cơ nổi).
 - **Giao diện Cài đặt phong cách Apple System Settings (Sáng / Tối):**

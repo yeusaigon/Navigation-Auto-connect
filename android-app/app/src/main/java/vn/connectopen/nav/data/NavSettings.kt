@@ -95,6 +95,14 @@ enum class NavSplitPairShortcutPosition {
     LONG_PRESS_ONLY
 }
 
+data class SplitAppPair(
+    val primaryPkg: String?,
+    val secondaryPkg: String?
+) {
+    val isComplete: Boolean
+        get() = !primaryPkg.isNullOrBlank() && !secondaryPkg.isNullOrBlank() && primaryPkg != secondaryPkg
+}
+
 /**
  * Custom navigation key icon design personality.
  */
@@ -229,5 +237,7 @@ data class NavSettings(
         const val DEFAULT_CLOCK_FLIP_SEC = 5
 
         const val DEFAULT_RECENT_APPS_COUNT = 4
+        const val DEFAULT_SPLIT_PAIRS_COUNT = 3
+        const val MAX_SPLIT_PAIRS = 4
     }
 }
