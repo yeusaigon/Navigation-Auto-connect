@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -16,6 +17,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -23,10 +25,16 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import vn.connectopen.nav.service.NavKeepAliveService
 import vn.connectopen.nav.ui.NavDashboardScreen
 import vn.connectopen.nav.ui.NavViewModel
 import vn.connectopen.nav.ui.theme.NavConnectTheme
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class MainActivity : ComponentActivity() {
 
@@ -41,11 +49,50 @@ class MainActivity : ComponentActivity() {
             val state by viewModel.uiState.collectAsState()
             var isAppleDark by rememberSaveable { mutableStateOf(true) }
             val lifecycleOwner = LocalLifecycleOwner.current
+            val uiScope = rememberCoroutineScope()
             val locationLauncher = rememberLauncherForActivityResult(
                 ActivityResultContracts.RequestMultiplePermissions()
             ) { results ->
                 val granted = results.values.any { it }
                 viewModel.onLocationPermissionResult(granted)
+            }
+            val exportBackupLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.CreateDocument("application/json")
+            ) { uri ->
+                if (uri == null) return@rememberLauncherForActivityResult
+                uiScope.launch {
+                    val ok = runCatching {
+                        val json = viewModel.exportBackupJson()
+                        withContext(Dispatchers.IO) {
+                            contentResolver.openOutputStream(uri)?.use { out ->
+                                out.write(json.toByteArray(Charsets.UTF_8))
+                            } ?: error("Cannot open stream")
+                        }
+                    }.isSuccess
+                    Toast.makeText(
+                        this@MainActivity,
+                        getString(if (ok) R.string.toast_backup_exported else R.string.toast_backup_failed),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+            val importBackupLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.OpenDocument()
+            ) { uri ->
+                if (uri == null) return@rememberLauncherForActivityResult
+                uiScope.launch {
+                    val ok = runCatching {
+                        val text = withContext(Dispatchers.IO) {
+                            contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                        } ?: return@runCatching false
+                        viewModel.importBackupJson(text)
+                    }.getOrDefault(false)
+                    Toast.makeText(
+                        this@MainActivity,
+                        getString(if (ok) R.string.toast_backup_imported else R.string.toast_backup_failed),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
             }
 
             DisposableEffect(lifecycleOwner) {
@@ -97,6 +144,9 @@ class MainActivity : ComponentActivity() {
                     },
                     onRefreshRoadNow = { viewModel.refreshRoadNow() },
                     onTestSpeakTimeNow = { viewModel.testSpeakTimeNow() },
+                    onToggleDrivingFatigue = { viewModel.setDrivingFatigueReminderEnabled(it) },
+                    onSelectDrivingFatigueMinutes = { viewModel.setDrivingFatigueMinutes(it) },
+                    onTestFatigueReminder = { viewModel.testFatigueReminder() },
                     onSelectIconPack = { viewModel.setIconPack(it) },
                     onToggleColoredIcons = { viewModel.setColoredIcons(it) },
                     onSelectQuickAppsMode = { viewModel.setQuickAppsMode(it) },
@@ -112,6 +162,18 @@ class MainActivity : ComponentActivity() {
                     onAddSplitPair = { viewModel.addSplitPairSlot() },
                     onRemoveSplitPair = { idx -> viewModel.removeSplitPairSlot(idx) },
                     onTestSplitPair = { idx -> viewModel.testSplitPair(idx) },
+                    onToggleAutoLaunchBoot = { viewModel.setAutoLaunchPairOnBoot(it) },
+                    onBootLaunchDelayChange = { viewModel.setBootLaunchDelaySec(it) },
+                    onToggleAutoHideByApp = { viewModel.setAutoHideByAppEnabled(it) },
+                    onToggleAutoHidePackage = { pkg -> viewModel.toggleAutoHideApp(pkg) },
+                    onRemoveAutoHidePackage = { pkg -> viewModel.removeAutoHideApp(pkg) },
+                    onExportBackup = {
+                        val stamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+                        exportBackupLauncher.launch("nav-connect-backup-$stamp.json")
+                    },
+                    onImportBackup = {
+                        importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                    },
                     onToggleDoubleTapRecents = { viewModel.setDoubleTapRecentsSwitch(it) },
                     onSelectHomeLongPress = { viewModel.setHomeLongPressAction(it) },
                     onThicknessChange = { viewModel.setThicknessDp(it) },

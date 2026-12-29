@@ -15,8 +15,29 @@ object NavServiceState {
     private val _lastError = MutableStateFlow<String?>(null)
     val lastError: StateFlow<String?> = _lastError.asStateFlow()
 
+    private val _drivingContinuousMinutes = MutableStateFlow(0)
+    val drivingContinuousMinutes: StateFlow<Int> = _drivingContinuousMinutes.asStateFlow()
+
+    @Volatile
+    private var bootBroadcastReceived: Boolean = false
+
     @Volatile
     private var activeService: CarNavAccessibilityService? = null
+
+    fun markBootBroadcastReceived() {
+        bootBroadcastReceived = true
+        activeService?.onBootSignalArrived()
+    }
+
+    fun consumeBootBroadcastFlag(): Boolean {
+        val had = bootBroadcastReceived
+        bootBroadcastReceived = false
+        return had
+    }
+
+    fun updateDrivingMinutes(minutes: Int) {
+        _drivingContinuousMinutes.value = minutes.coerceAtLeast(0)
+    }
 
     fun attach(service: CarNavAccessibilityService) {
         activeService = service
@@ -45,6 +66,10 @@ object NavServiceState {
 
     fun triggerSpeakTimeNow(): Boolean {
         return activeService?.speakCurrentTimeNow() ?: false
+    }
+
+    fun triggerTestFatigueReminder(): Boolean {
+        return activeService?.speakFatigueTestAlert() ?: false
     }
 
     fun triggerRefreshRoad() {

@@ -25,6 +25,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
@@ -64,6 +65,7 @@ import vn.connectopen.nav.AllAppsActivity
 import vn.connectopen.nav.MainActivity
 import vn.connectopen.nav.R
 import vn.connectopen.nav.data.ClockCyclePolicy
+import vn.connectopen.nav.data.DrivingFatiguePolicy
 import vn.connectopen.nav.data.HolidayCalendarPolicy
 import vn.connectopen.nav.data.HolidayEmblem
 import vn.connectopen.nav.data.NavAction
@@ -116,6 +118,12 @@ class CarNavAccessibilityService : AccessibilityService() {
     private var storedRecentPackages: List<String> = emptyList()
     private var displayQuickPackages: List<String> = emptyList()
     private var displaySplitPairs: List<SplitAppPair> = emptyList()
+    private var autoHideAppSet: Set<String> = emptySet()
+    private var hiddenByApp: Boolean = false
+    private var activeForegroundAppPkg: String? = null
+    private var bootSplitCheckedThisSession: Boolean = false
+    private var bootLaunchRunnable: Runnable? = null
+    private var drivingSession = DrivingFatiguePolicy.SessionState()
     private var currentRoadLabel: String? = null
     private var lastRoadLat: Double? = null
     private var lastRoadLng: Double? = null
@@ -191,7 +199,8 @@ class CarNavAccessibilityService : AccessibilityService() {
                 prefsStore.recentAppsFlow,
                 prefsStore.pinnedAppsFlow,
                 prefsStore.splitPairsFlow,
-                prefsStore.roadLabelFlow
+                prefsStore.roadLabelFlow,
+                prefsStore.autoHideAppsFlow
             ) { values ->
                 @Suppress("UNCHECKED_CAST")
                 val settings = values[0] as NavSettings
@@ -201,7 +210,9 @@ class CarNavAccessibilityService : AccessibilityService() {
                 val pinnedPair = values[2] as Pair<List<String>, Boolean>
                 val splitPairsSnap = values[3] as NavPreferencesStore.SplitPairsSnapshot
                 val road = values[4] as String?
-                ServiceSnapshot(settings, recent, pinnedPair, splitPairsSnap, road)
+                @Suppress("UNCHECKED_CAST")
+                val autoHideApps = values[5] as List<String>
+                ServiceSnapshot(settings, recent, pinnedPair, splitPairsSnap, road, autoHideApps)
             }.collectLatest { snap ->
                 val settings = snap.settings
                 val modeChangedToAlways =
@@ -209,6 +220,10 @@ class CarNavAccessibilityService : AccessibilityService() {
                         settings.visibilityMode == NavVisibilityMode.ALWAYS_VISIBLE
                 currentSettings = settings
                 storedRecentPackages = snap.recent
+                autoHideAppSet = snap.autoHideApps.toSet()
+                hiddenByApp = settings.autoHideByAppEnabled &&
+                    activeForegroundAppPkg != null &&
+                    activeForegroundAppPkg in autoHideAppSet
                 if (snap.road != null && currentRoadLabel == null) {
                     currentRoadLabel = snap.road
                 }
@@ -231,11 +246,13 @@ class CarNavAccessibilityService : AccessibilityService() {
                     installedLaunchables = launchables,
                     extraIgnored = ignored
                 )
-                if (settings.topBannerMode == TopBannerMode.SMART_AUTO ||
+                maybeScheduleBootSplitLaunch(settings, fromBroadcast = false)
+
+                val needsRoad = settings.topBannerMode == TopBannerMode.SMART_AUTO ||
                     settings.topBannerMode == TopBannerMode.ROAD_ONLY
-                ) {
+                if (needsRoad || settings.drivingFatigueReminderEnabled) {
                     registerLocationUpdatesIfNeeded()
-                    if (currentRoadLabel == null) {
+                    if (needsRoad && currentRoadLabel == null) {
                         refreshRoadAsync(force = false)
                     }
                 } else {
@@ -243,7 +260,7 @@ class CarNavAccessibilityService : AccessibilityService() {
                 }
                 if (modeChangedToAlways) autoPeekTucked = false
 
-                val newKey = RenderKey(settings, displayQuickPackages, displaySplitPairs)
+                val newKey = RenderKey(settings, displayQuickPackages, displaySplitPairs, hiddenByApp)
                 val structureChanged = newKey != lastRenderedKey
                 if (!tempHidden && (structureChanged || overlayView == null)) {
                     lastRenderedKey = newKey
@@ -262,6 +279,7 @@ class CarNavAccessibilityService : AccessibilityService() {
             val pkg = event.packageName?.toString()
             if (!pkg.isNullOrBlank()) {
                 recordForegroundPackageIfLaunchable(pkg)
+                updateAutoHideForForegroundPackage(pkg)
             }
         }
 
@@ -295,14 +313,68 @@ class CarNavAccessibilityService : AccessibilityService() {
         cancelTimers()
         releaseTts()
         removeOverlay()
+        drivingSession = DrivingFatiguePolicy.SessionState()
+        NavServiceState.updateDrivingMinutes(0)
         NavKeepAliveService.stop(applicationContext)
         NavServiceState.detach(this)
         return super.onUnbind(intent)
     }
 
+    fun onBootSignalArrived() {
+        mainHandler.post {
+            maybeScheduleBootSplitLaunch(currentSettings, fromBroadcast = true)
+        }
+    }
+
+    private fun maybeScheduleBootSplitLaunch(settings: NavSettings, fromBroadcast: Boolean) {
+        if (bootSplitCheckedThisSession && !fromBroadcast) return
+        bootSplitCheckedThisSession = true
+        if (!settings.autoLaunchPairOnBoot) return
+        val hasCompletePair = displaySplitPairs.any { it.isComplete }
+        if (!hasCompletePair) return
+
+        val bootSignal = fromBroadcast || NavServiceState.consumeBootBroadcastFlag()
+        val elapsedMs = SystemClock.elapsedRealtime()
+        serviceScope.launch {
+            val isFreshBoot = prefsStore.checkAndMarkBootSession(elapsedMs, bootSignal)
+            if (!isFreshBoot || !currentSettings.autoLaunchPairOnBoot) return@launch
+            bootLaunchRunnable?.let { mainHandler.removeCallbacks(it) }
+            val runnable = Runnable {
+                bootLaunchRunnable = null
+                if (currentSettings.autoLaunchPairOnBoot && !hiddenByApp) {
+                    launchSplitPair(0)
+                }
+            }
+            bootLaunchRunnable = runnable
+            val delayMs = currentSettings.bootLaunchDelaySec.coerceIn(
+                NavSettings.MIN_BOOT_LAUNCH_DELAY_SEC,
+                NavSettings.MAX_BOOT_LAUNCH_DELAY_SEC
+            ) * 1_000L
+            mainHandler.postDelayed(runnable, delayMs)
+        }
+    }
+
+    private fun updateAutoHideForForegroundPackage(pkg: String) {
+        if (pkg == packageName) return
+        val isIme = runCatching {
+            val imm = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager
+            imm?.enabledInputMethodList?.any { it.packageName == pkg } == true
+        }.getOrDefault(false)
+        if (isIme) return
+        // Ignore transient Android SystemUI popups (volume bar, toast/qs) unless explicitly added by user
+        if (pkg == "com.android.systemui" && pkg !in autoHideAppSet) return
+
+        activeForegroundAppPkg = pkg
+        val shouldHide = currentSettings.autoHideByAppEnabled && pkg in autoHideAppSet
+        if (shouldHide != hiddenByApp) {
+            hiddenByApp = shouldHide
+            renderOverlay(currentSettings)
+        }
+    }
+
     fun reassertOverlay() {
         mainHandler.post {
-            if (!tempHidden && currentSettings.barEnabled) {
+            if (!tempHidden && !hiddenByApp && currentSettings.barEnabled) {
                 renderOverlay(currentSettings)
             }
         }
@@ -315,6 +387,8 @@ class CarNavAccessibilityService : AccessibilityService() {
         releaseTts()
         observerJob?.cancel()
         removeOverlay()
+        drivingSession = DrivingFatiguePolicy.SessionState()
+        NavServiceState.updateDrivingMinutes(0)
         NavServiceState.detach(this)
         serviceScope.cancel()
         super.onDestroy()
@@ -568,7 +642,7 @@ class CarNavAccessibilityService : AccessibilityService() {
             settings.autoDodgeKeyboard &&
             (settings.dockEdge == NavDockEdge.BOTTOM || settings.dockEdge == NavDockEdge.FLOATING)
 
-        if (!settings.barEnabled || tempHidden || shouldHideForKeyboard) {
+        if (!settings.barEnabled || tempHidden || hiddenByApp || shouldHideForKeyboard) {
             removeOverlay()
             return
         }
@@ -653,6 +727,8 @@ class CarNavAccessibilityService : AccessibilityService() {
     private fun cancelTimers() {
         mainHandler.removeCallbacks(restoreBarRunnable)
         mainHandler.removeCallbacks(autoPeekRunnable)
+        bootLaunchRunnable?.let { mainHandler.removeCallbacks(it) }
+        bootLaunchRunnable = null
         stopClockTimers()
     }
 
@@ -2302,10 +2378,41 @@ class CarNavAccessibilityService : AccessibilityService() {
                 speakCurrentTimeNow()
             }
         }
+        evaluateFatigueReminder(nowMs)
         if (currentSettings.topBannerMode == TopBannerMode.SMART_AUTO ||
             currentSettings.topBannerMode == TopBannerMode.ROAD_ONLY
         ) {
             refreshRoadAsync(force = false)
+        }
+    }
+
+    fun speakFatigueTestAlert(): Boolean {
+        val isEnglish = Locale.getDefault().language == "en"
+        val msg = DrivingFatiguePolicy.formatReminderSpeech(
+            currentSettings.drivingFatigueMinutes,
+            isEnglish
+        )
+        speakTextWithDucking(msg)
+        Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+        return true
+    }
+
+    private fun evaluateFatigueReminder(nowMs: Long) {
+        val isEnglish = Locale.getDefault().language == "en"
+        val (nextSession, spoken) = DrivingFatiguePolicy.evaluateReminder(
+            state = drivingSession,
+            enabled = currentSettings.drivingFatigueReminderEnabled,
+            thresholdMinutes = currentSettings.drivingFatigueMinutes,
+            nowMs = nowMs,
+            isEnglish = isEnglish
+        )
+        drivingSession = nextSession
+        NavServiceState.updateDrivingMinutes(drivingSession.continuousMinutesAt(nowMs))
+        if (!spoken.isNullOrBlank()) {
+            speakTextWithDucking(spoken)
+            mainHandler.post {
+                Toast.makeText(this, spoken, Toast.LENGTH_LONG).show()
+            }
         }
     }
 
@@ -2456,6 +2563,20 @@ class CarNavAccessibilityService : AccessibilityService() {
 
     private fun handleLocationUpdate(location: Location, force: Boolean) {
         val nowMs = System.currentTimeMillis()
+        if (!force && currentSettings.drivingFatigueReminderEnabled) {
+            drivingSession = DrivingFatiguePolicy.onLocationSample(
+                state = drivingSession,
+                lat = location.latitude,
+                lng = location.longitude,
+                hasSpeed = location.hasSpeed(),
+                speedMps = location.speed,
+                nowMs = nowMs
+            )
+            evaluateFatigueReminder(nowMs)
+        }
+        val needsRoad = currentSettings.topBannerMode == TopBannerMode.SMART_AUTO ||
+            currentSettings.topBannerMode == TopBannerMode.ROAD_ONLY
+        if (!needsRoad) return
         if (!force && !RoadLocationFormatter.shouldFetchNewRoad(
                 lastLat = lastRoadLat,
                 lastLng = lastRoadLng,
@@ -2529,12 +2650,14 @@ class CarNavAccessibilityService : AccessibilityService() {
         val recent: List<String>,
         val pinnedPair: Pair<List<String>, Boolean>,
         val splitPairsSnap: NavPreferencesStore.SplitPairsSnapshot,
-        val road: String?
+        val road: String?,
+        val autoHideApps: List<String>
     )
 
     private data class RenderKey(
         val settings: NavSettings,
         val quickPackages: List<String>,
-        val splitPairs: List<SplitAppPair>
+        val splitPairs: List<SplitAppPair>,
+        val hiddenByApp: Boolean
     )
 }

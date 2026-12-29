@@ -149,6 +149,9 @@ fun NavDashboardScreen(
     onRequestRoadLocation: () -> Unit,
     onRefreshRoadNow: () -> Unit,
     onTestSpeakTimeNow: () -> Unit,
+    onToggleDrivingFatigue: (Boolean) -> Unit,
+    onSelectDrivingFatigueMinutes: (Int) -> Unit,
+    onTestFatigueReminder: () -> Unit,
     onSelectIconPack: (NavIconPack) -> Unit,
     onToggleColoredIcons: (Boolean) -> Unit,
     onSelectQuickAppsMode: (NavQuickAppsMode) -> Unit,
@@ -164,6 +167,13 @@ fun NavDashboardScreen(
     onAddSplitPair: () -> Unit,
     onRemoveSplitPair: (Int) -> Unit,
     onTestSplitPair: (Int) -> Unit,
+    onToggleAutoLaunchBoot: (Boolean) -> Unit,
+    onBootLaunchDelayChange: (Int) -> Unit,
+    onToggleAutoHideByApp: (Boolean) -> Unit,
+    onToggleAutoHidePackage: (String) -> Unit,
+    onRemoveAutoHidePackage: (String) -> Unit,
+    onExportBackup: () -> Unit,
+    onImportBackup: () -> Unit,
     onToggleDoubleTapRecents: (Boolean) -> Unit,
     onSelectHomeLongPress: (NavHomeLongPressAction) -> Unit,
     onThicknessChange: (Int) -> Unit,
@@ -185,6 +195,7 @@ fun NavDashboardScreen(
     var activeTab by rememberSaveable { mutableStateOf(AppleSettingsTab.APPEARANCE) }
     var pickerSlotIndex by remember { mutableStateOf<Int?>(null) }
     var splitPickerTarget by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    var autoHidePickerOpen by remember { mutableStateOf(false) }
 
     if (state.showUpdateDialog && state.availableUpdate != null) {
         ConnectUpdateDialog(
@@ -225,6 +236,16 @@ fun NavDashboardScreen(
                 splitPickerTarget = null
             },
             onDismiss = { splitPickerTarget = null }
+        )
+    }
+
+    if (autoHidePickerOpen) {
+        PinnedAppPickerDialog(
+            title = stringResource(R.string.picker_auto_hide_title),
+            installedApps = state.installedApps,
+            highlightedPackages = state.autoHidePackages,
+            onPick = { pkg -> onToggleAutoHidePackage(pkg) },
+            onDismiss = { autoHidePickerOpen = false }
         )
     }
 
@@ -327,6 +348,8 @@ fun NavDashboardScreen(
                         onAddSplitPair = onAddSplitPair,
                         onRemoveSplitPair = onRemoveSplitPair,
                         onTestSplitPair = onTestSplitPair,
+                        onToggleAutoLaunchBoot = onToggleAutoLaunchBoot,
+                        onBootLaunchDelayChange = onBootLaunchDelayChange,
                         onToggleClock = onToggleClock,
                         onSelectTopBannerMode = onSelectTopBannerMode,
                         onClockFlipIntervalChange = onClockFlipIntervalChange,
@@ -334,9 +357,17 @@ fun NavDashboardScreen(
                         onRefreshRoadNow = onRefreshRoadNow,
                         onToggleHalfHourVoice = onToggleHalfHourVoice,
                         onTestSpeakTimeNow = onTestSpeakTimeNow,
+                        onToggleDrivingFatigue = onToggleDrivingFatigue,
+                        onSelectDrivingFatigueMinutes = onSelectDrivingFatigueMinutes,
+                        onTestFatigueReminder = onTestFatigueReminder,
                         onSelectVisibilityMode = onSelectVisibilityMode,
                         onAutoHideDelayChange = onAutoHideDelayChange,
                         onToggleAutoDodgeKeyboard = onToggleAutoDodgeKeyboard,
+                        onToggleAutoHideByApp = onToggleAutoHideByApp,
+                        onOpenAutoHidePicker = { autoHidePickerOpen = true },
+                        onRemoveAutoHidePackage = onRemoveAutoHidePackage,
+                        onExportBackup = onExportBackup,
+                        onImportBackup = onImportBackup,
                         onToggleDoubleTapRecents = onToggleDoubleTapRecents,
                         onSelectHomeLongPress = onSelectHomeLongPress,
                         onToggleCollapseButton = onToggleCollapseButton,
@@ -415,6 +446,8 @@ fun NavDashboardScreen(
                 onAddSplitPair = onAddSplitPair,
                 onRemoveSplitPair = onRemoveSplitPair,
                 onTestSplitPair = onTestSplitPair,
+                onToggleAutoLaunchBoot = onToggleAutoLaunchBoot,
+                onBootLaunchDelayChange = onBootLaunchDelayChange,
                 onToggleClock = onToggleClock,
                 onSelectTopBannerMode = onSelectTopBannerMode,
                 onClockFlipIntervalChange = onClockFlipIntervalChange,
@@ -422,9 +455,17 @@ fun NavDashboardScreen(
                 onRefreshRoadNow = onRefreshRoadNow,
                 onToggleHalfHourVoice = onToggleHalfHourVoice,
                 onTestSpeakTimeNow = onTestSpeakTimeNow,
+                onToggleDrivingFatigue = onToggleDrivingFatigue,
+                onSelectDrivingFatigueMinutes = onSelectDrivingFatigueMinutes,
+                onTestFatigueReminder = onTestFatigueReminder,
                 onSelectVisibilityMode = onSelectVisibilityMode,
                 onAutoHideDelayChange = onAutoHideDelayChange,
                 onToggleAutoDodgeKeyboard = onToggleAutoDodgeKeyboard,
+                onToggleAutoHideByApp = onToggleAutoHideByApp,
+                onOpenAutoHidePicker = { autoHidePickerOpen = true },
+                onRemoveAutoHidePackage = onRemoveAutoHidePackage,
+                onExportBackup = onExportBackup,
+                onImportBackup = onImportBackup,
                 onToggleDoubleTapRecents = onToggleDoubleTapRecents,
                 onSelectHomeLongPress = onSelectHomeLongPress,
                 onToggleCollapseButton = onToggleCollapseButton,
@@ -698,6 +739,8 @@ private fun ActiveTabDetailPane(
     onAddSplitPair: () -> Unit,
     onRemoveSplitPair: (Int) -> Unit,
     onTestSplitPair: (Int) -> Unit,
+    onToggleAutoLaunchBoot: (Boolean) -> Unit,
+    onBootLaunchDelayChange: (Int) -> Unit,
     onToggleClock: (Boolean) -> Unit,
     onSelectTopBannerMode: (TopBannerMode) -> Unit,
     onClockFlipIntervalChange: (Int) -> Unit,
@@ -705,9 +748,17 @@ private fun ActiveTabDetailPane(
     onRefreshRoadNow: () -> Unit,
     onToggleHalfHourVoice: (Boolean) -> Unit,
     onTestSpeakTimeNow: () -> Unit,
+    onToggleDrivingFatigue: (Boolean) -> Unit,
+    onSelectDrivingFatigueMinutes: (Int) -> Unit,
+    onTestFatigueReminder: () -> Unit,
     onSelectVisibilityMode: (NavVisibilityMode) -> Unit,
     onAutoHideDelayChange: (Int) -> Unit,
     onToggleAutoDodgeKeyboard: (Boolean) -> Unit,
+    onToggleAutoHideByApp: (Boolean) -> Unit,
+    onOpenAutoHidePicker: () -> Unit,
+    onRemoveAutoHidePackage: (String) -> Unit,
+    onExportBackup: () -> Unit,
+    onImportBackup: () -> Unit,
     onToggleDoubleTapRecents: (Boolean) -> Unit,
     onSelectHomeLongPress: (NavHomeLongPressAction) -> Unit,
     onToggleCollapseButton: (Boolean) -> Unit,
@@ -747,7 +798,9 @@ private fun ActiveTabDetailPane(
             onSwapSplitPair = onSwapSplitPair,
             onAddSplitPair = onAddSplitPair,
             onRemoveSplitPair = onRemoveSplitPair,
-            onTestSplitPair = onTestSplitPair
+            onTestSplitPair = onTestSplitPair,
+            onToggleAutoLaunchBoot = onToggleAutoLaunchBoot,
+            onBootLaunchDelayChange = onBootLaunchDelayChange
         )
         AppleSettingsTab.CLOCK_ROAD -> ClockRoadTabContent(
             state = state,
@@ -757,7 +810,10 @@ private fun ActiveTabDetailPane(
             onRequestRoadLocation = onRequestRoadLocation,
             onRefreshRoadNow = onRefreshRoadNow,
             onToggleHalfHourVoice = onToggleHalfHourVoice,
-            onTestSpeakTimeNow = onTestSpeakTimeNow
+            onTestSpeakTimeNow = onTestSpeakTimeNow,
+            onToggleDrivingFatigue = onToggleDrivingFatigue,
+            onSelectDrivingFatigueMinutes = onSelectDrivingFatigueMinutes,
+            onTestFatigueReminder = onTestFatigueReminder
         )
         AppleSettingsTab.SYSTEM -> SystemAndSafetyTabContent(
             state = state,
@@ -766,6 +822,11 @@ private fun ActiveTabDetailPane(
             onSelectVisibilityMode = onSelectVisibilityMode,
             onAutoHideDelayChange = onAutoHideDelayChange,
             onToggleAutoDodgeKeyboard = onToggleAutoDodgeKeyboard,
+            onToggleAutoHideByApp = onToggleAutoHideByApp,
+            onOpenAutoHidePicker = onOpenAutoHidePicker,
+            onRemoveAutoHidePackage = onRemoveAutoHidePackage,
+            onExportBackup = onExportBackup,
+            onImportBackup = onImportBackup,
             onToggleDoubleTapRecents = onToggleDoubleTapRecents,
             onSelectHomeLongPress = onSelectHomeLongPress,
             onToggleCollapseButton = onToggleCollapseButton,
@@ -919,7 +980,9 @@ private fun ButtonsAndAppsTabContent(
     onSwapSplitPair: (Int) -> Unit,
     onAddSplitPair: () -> Unit,
     onRemoveSplitPair: (Int) -> Unit,
-    onTestSplitPair: (Int) -> Unit
+    onTestSplitPair: (Int) -> Unit,
+    onToggleAutoLaunchBoot: (Boolean) -> Unit,
+    onBootLaunchDelayChange: (Int) -> Unit
 ) {
     val palette = LocalApplePalette.current
     val settings = state.settings
@@ -1152,6 +1215,23 @@ private fun ButtonsAndAppsTabContent(
                         selected = settings.splitPairShortcutPosition,
                         onSelect = onSelectSplitPairPos
                     )
+                    AppleRowDivider()
+                    AppleSwitchRow(
+                        title = stringResource(R.string.toggle_boot_split_launch),
+                        subtitle = stringResource(R.string.hint_boot_split_launch),
+                        checked = settings.autoLaunchPairOnBoot,
+                        onCheckedChange = onToggleAutoLaunchBoot
+                    )
+                    if (settings.autoLaunchPairOnBoot) {
+                        AppleRowDivider()
+                        AppleSliderRow(
+                            title = stringResource(R.string.slider_boot_launch_delay),
+                            valueText = "${settings.bootLaunchDelaySec}s",
+                            value = settings.bootLaunchDelaySec.toFloat(),
+                            range = NavSettings.MIN_BOOT_LAUNCH_DELAY_SEC.toFloat()..NavSettings.MAX_BOOT_LAUNCH_DELAY_SEC.toFloat(),
+                            onValueChange = { onBootLaunchDelayChange(it.roundToInt()) }
+                        )
+                    }
                 }
             }
         }
@@ -1167,7 +1247,10 @@ private fun ClockRoadTabContent(
     onRequestRoadLocation: () -> Unit,
     onRefreshRoadNow: () -> Unit,
     onToggleHalfHourVoice: (Boolean) -> Unit,
-    onTestSpeakTimeNow: () -> Unit
+    onTestSpeakTimeNow: () -> Unit,
+    onToggleDrivingFatigue: (Boolean) -> Unit,
+    onSelectDrivingFatigueMinutes: (Int) -> Unit,
+    onTestFatigueReminder: () -> Unit
 ) {
     val palette = LocalApplePalette.current
     val settings = state.settings
@@ -1247,6 +1330,51 @@ private fun ClockRoadTabContent(
                         onClick = onTestSpeakTimeNow
                     )
                 }
+                AppleRowDivider()
+                AppleSwitchRow(
+                    title = stringResource(R.string.toggle_driving_fatigue),
+                    subtitle = stringResource(R.string.hint_driving_fatigue),
+                    checked = settings.drivingFatigueReminderEnabled,
+                    onCheckedChange = onToggleDrivingFatigue
+                )
+                if (settings.drivingFatigueReminderEnabled) {
+                    AppleRowDivider()
+                    AppleSegmentedRow(
+                        title = stringResource(R.string.label_fatigue_threshold),
+                        options = listOf(
+                            60 to stringResource(R.string.fatigue_1h),
+                            90 to stringResource(R.string.fatigue_1h30),
+                            120 to stringResource(R.string.fatigue_2h),
+                            180 to stringResource(R.string.fatigue_3h)
+                        ),
+                        selected = settings.drivingFatigueMinutes,
+                        onSelect = onSelectDrivingFatigueMinutes
+                    )
+                    AppleRowDivider()
+                    if (state.hasLocationPermission) {
+                        Text(
+                            text = stringResource(R.string.fatigue_status_active, state.drivingContinuousMinutes),
+                            color = palette.systemGreen,
+                            fontSize = 11.5.sp,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+                        )
+                    } else {
+                        AppleActionRow(
+                            title = stringResource(R.string.fatigue_needs_location),
+                            valueLabel = stringResource(R.string.action_keep_alive_allow),
+                            valueColor = palette.accentBlue,
+                            onClick = onRequestRoadLocation
+                        )
+                    }
+                    if (state.isNavBarReady) {
+                        AppleRowDivider()
+                        AppleActionRow(
+                            title = stringResource(R.string.btn_test_fatigue),
+                            valueLabel = stringResource(R.string.action_speak_now),
+                            onClick = onTestFatigueReminder
+                        )
+                    }
+                }
             }
         }
     }
@@ -1260,6 +1388,11 @@ private fun SystemAndSafetyTabContent(
     onSelectVisibilityMode: (NavVisibilityMode) -> Unit,
     onAutoHideDelayChange: (Int) -> Unit,
     onToggleAutoDodgeKeyboard: (Boolean) -> Unit,
+    onToggleAutoHideByApp: (Boolean) -> Unit,
+    onOpenAutoHidePicker: () -> Unit,
+    onRemoveAutoHidePackage: (String) -> Unit,
+    onExportBackup: () -> Unit,
+    onImportBackup: () -> Unit,
     onToggleDoubleTapRecents: (Boolean) -> Unit,
     onSelectHomeLongPress: (NavHomeLongPressAction) -> Unit,
     onToggleCollapseButton: (Boolean) -> Unit,
@@ -1316,6 +1449,105 @@ private fun SystemAndSafetyTabContent(
                     ),
                     selected = settings.homeLongPressAction,
                     onSelect = onSelectHomeLongPress
+                )
+            }
+        }
+
+        Column {
+            AppleSectionHeader(stringResource(R.string.section_auto_hide_apps))
+            AppleInsetCard {
+                AppleSwitchRow(
+                    title = stringResource(R.string.toggle_auto_hide_by_app),
+                    subtitle = stringResource(R.string.hint_auto_hide_by_app),
+                    checked = settings.autoHideByAppEnabled,
+                    onCheckedChange = onToggleAutoHideByApp
+                )
+                if (settings.autoHideByAppEnabled) {
+                    AppleRowDivider()
+                    AppleActionRow(
+                        title = stringResource(R.string.btn_pick_auto_hide_apps, state.autoHidePackages.size),
+                        valueLabel = "+",
+                        onClick = onOpenAutoHidePicker
+                    )
+                    if (state.autoHidePackages.isEmpty()) {
+                        AppleRowDivider()
+                        Text(
+                            text = stringResource(R.string.auto_hide_empty_note),
+                            color = palette.textSecondary,
+                            fontSize = 11.5.sp,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+                        )
+                    } else {
+                        val appMap = remember(state.installedApps) { state.installedApps.associateBy { it.packageName } }
+                        state.autoHidePackages.forEach { pkg ->
+                            val item = appMap[pkg]
+                            AppleRowDivider()
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (item != null) {
+                                    val bmp = remember(item.packageName) {
+                                        item.icon.toBitmap(width = 48, height = 48).asImageBitmap()
+                                    }
+                                    Image(
+                                        bitmap = bmp,
+                                        contentDescription = item.label,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.size(22.dp).clip(CircleShape)
+                                    )
+                                }
+                                Text(
+                                    text = item?.label ?: pkg,
+                                    color = palette.textPrimary,
+                                    fontSize = 13.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    text = stringResource(R.string.btn_remove_split_pair),
+                                    color = palette.systemRed,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .clickable { onRemoveAutoHidePackage(pkg) }
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Column {
+            AppleSectionHeader(stringResource(R.string.section_backup_restore))
+            AppleInsetCard {
+                Text(
+                    text = stringResource(R.string.backup_desc),
+                    color = palette.textSecondary,
+                    fontSize = 11.5.sp,
+                    lineHeight = 15.sp,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+                )
+                AppleRowDivider()
+                AppleActionRow(
+                    title = stringResource(R.string.btn_export_backup),
+                    valueLabel = stringResource(R.string.action_export_now),
+                    valueColor = palette.accentBlue,
+                    onClick = onExportBackup
+                )
+                AppleRowDivider()
+                AppleActionRow(
+                    title = stringResource(R.string.btn_import_backup),
+                    valueLabel = stringResource(R.string.action_import_now),
+                    valueColor = palette.systemGreen,
+                    onClick = onImportBackup
                 )
             }
         }

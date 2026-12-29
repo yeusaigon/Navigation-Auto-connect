@@ -2,7 +2,12 @@
 
 Thanh điều hướng buồng lái trong suốt `0%` dành cho **đầu màn hình Android trên xe hơi**, thuộc hệ sinh thái **Connect Open** (`Phan Minh Trí`).
 
-## Tính năng nổi bật (`v12` — Build 12)
+## Tính năng nổi bật (`v13` — Build 13)
+- **Bộ 4 tính năng an toàn & tiện ích lái xe thông minh mới:**
+  - **Tự ẩn thanh theo ứng dụng (Camera 360 / Camera lùi):** Thanh tự ẩn tức thì khi mở app đã chọn và tự hiện lại ngay khi thoát, không che vạch căn lề.
+  - **Tự mở Cặp chia đôi 1 khi nổ máy xe:** Tự bật sẵn **Cặp 1** (vd Bản đồ + YouTube/FM) sau thời gian chờ ổn định `3–20 giây` mỗi lần khởi động đầu xe.
+  - **Nhắc nghỉ giải lao khi lái xe liên tục:** Tự đếm thời gian xe chạy thực tế qua GPS (`> 10 km/h`, tự xóa nếu dừng nghỉ từ 10 phút); chạm mốc `2 giờ` (tùy chỉnh `1–3 giờ`) phát giọng nói: *"Bạn đã lái xe liên tục 2 giờ. Nên dừng nghỉ giải lao."*
+  - **Sao lưu & Khôi phục dữ liệu (`.json`):** Xuất và nhập lại toàn bộ cấu hình, bộ icon, app ghim, 3–4 cặp chia đôi và danh sách tự ẩn chỉ với 1 chạm.
 - **Đa cặp Chia đôi màn hình 1 chạm (mặc định 3 cặp, tối đa 4 cặp) & Tối ưu lề Trái/Phải:**
   - Chọn sẵn nhiều cặp như **Bản đồ + YouTube**, **Bản đồ + FM**, **YouTube + Nhạc** (tối đa 4 cặp); chạm 1 lần trên thanh **Cạnh dưới (Ưu tiên)** để mở ngay cặp tương ứng.
   - Khi neo ở **Lề Trái / Phải** (màn hình xe ngắn theo chiều dọc), thanh tự tinh gọn phím, rút gọn ngày còn `dd/MM` và gom cặp chia đôi thành nút **Cặp 1** + nút **`+N`** mở bảng nổi chọn nhanh 3–4 cặp mà không tràn khung.

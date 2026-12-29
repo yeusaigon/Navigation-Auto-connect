@@ -144,6 +144,11 @@ data class NavSettings(
     val recentAppsCount: Int = DEFAULT_RECENT_APPS_COUNT,
     val splitPairEnabled: Boolean = true,
     val splitPairShortcutPosition: NavSplitPairShortcutPosition = NavSplitPairShortcutPosition.NEAR_QUICK_APPS,
+    val autoHideByAppEnabled: Boolean = true,
+    val autoLaunchPairOnBoot: Boolean = false,
+    val bootLaunchDelaySec: Int = DEFAULT_BOOT_LAUNCH_DELAY_SEC,
+    val drivingFatigueReminderEnabled: Boolean = true,
+    val drivingFatigueMinutes: Int = DEFAULT_FATIGUE_MINUTES,
     val visibilityMode: NavVisibilityMode = NavVisibilityMode.AUTO_PEEK_SLIM,
     val autoHideDelaySec: Int = DEFAULT_AUTO_HIDE_SEC,
     val autoDodgeKeyboard: Boolean = true,
@@ -166,6 +171,8 @@ data class NavSettings(
         buttonSpacingDp = buttonSpacingDp.coerceIn(MIN_SPACING_DP, MAX_SPACING_DP),
         autoHideDelaySec = autoHideDelaySec.coerceIn(MIN_AUTO_HIDE_SEC, MAX_AUTO_HIDE_SEC),
         clockFlipIntervalSec = clockFlipIntervalSec.coerceIn(MIN_CLOCK_FLIP_SEC, MAX_CLOCK_FLIP_SEC),
+        bootLaunchDelaySec = bootLaunchDelaySec.coerceIn(MIN_BOOT_LAUNCH_DELAY_SEC, MAX_BOOT_LAUNCH_DELAY_SEC),
+        drivingFatigueMinutes = drivingFatigueMinutes.coerceIn(MIN_FATIGUE_MINUTES, MAX_FATIGUE_MINUTES),
         recentAppsCount = when {
             recentAppsCount <= 0 -> 0
             recentAppsCount <= 3 -> 3
@@ -239,5 +246,13 @@ data class NavSettings(
         const val DEFAULT_RECENT_APPS_COUNT = 4
         const val DEFAULT_SPLIT_PAIRS_COUNT = 3
         const val MAX_SPLIT_PAIRS = 4
+
+        const val MIN_BOOT_LAUNCH_DELAY_SEC = 3
+        const val MAX_BOOT_LAUNCH_DELAY_SEC = 20
+        const val DEFAULT_BOOT_LAUNCH_DELAY_SEC = 8
+
+        const val MIN_FATIGUE_MINUTES = 60
+        const val MAX_FATIGUE_MINUTES = 240
+        const val DEFAULT_FATIGUE_MINUTES = 120
     }
 }

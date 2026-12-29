@@ -200,4 +200,36 @@
     <string name="update_dialog_title">Có bản cập nhật mới (v%1$s)</string>
     <string name="update_dialog_compare">Hiện tại: v%1$s → Mới: v%2$s</string>
     <string name="update_up_to_date">Bạn đang dùng bản mới nhất.</string>
+
+    <string name="toggle_boot_split_launch">Tự mở Cặp 1 khi nổ máy xe</string>
+    <string name="hint_boot_split_launch">Tự động mở chia đôi Cặp 1 mỗi khi khởi động đầu Android ô tô</string>
+    <string name="slider_boot_launch_delay">Chờ đầu xe ổn định trước khi mở</string>
+
+    <string name="toggle_driving_fatigue">Nhắc nghỉ giải lao khi lái liên tục</string>
+    <string name="hint_driving_fatigue">Đếm theo GPS khi xe chạy (&gt;10 km/h) và tự xóa nếu dừng nghỉ từ 10 phút</string>
+    <string name="label_fatigue_threshold">Mốc thời gian nhắc:</string>
+    <string name="fatigue_1h">1 giờ</string>
+    <string name="fatigue_1h30">1.5 giờ</string>
+    <string name="fatigue_2h">2 giờ</string>
+    <string name="fatigue_3h">3 giờ</string>
+    <string name="fatigue_status_active">Đang theo dõi: đã lái liên tục %1$d phút</string>
+    <string name="fatigue_needs_location">Cần cấp quyền Vị trí để tự đếm giờ chạy xe</string>
+    <string name="btn_test_fatigue">Đọc thử nhắc nghỉ 2 giờ</string>
+
+    <string name="section_auto_hide_apps">Tự ẩn thanh theo ứng dụng (Camera 360 / Lùi)</string>
+    <string name="toggle_auto_hide_by_app">Tự ẩn thanh khi mở app đã chọn</string>
+    <string name="hint_auto_hide_by_app">Thanh tự ẩn ngay để không che vạch Camera 360, Camera hành trình hoặc app toàn màn hình</string>
+    <string name="btn_pick_auto_hide_apps">+ Chọn ứng dụng tự ẩn (%1$d)</string>
+    <string name="picker_auto_hide_title">Chọn ứng dụng cần tự ẩn thanh</string>
+    <string name="auto_hide_empty_note">Chưa chọn app nào. Bấm nút trên để chọn Camera 360 / app cần ẩn.</string>
+
+    <string name="section_backup_restore">Sao lưu &amp; Khôi phục dữ liệu</string>
+    <string name="backup_desc">Xuất toàn bộ cài đặt, ứng dụng ghim, các cặp chia đôi và danh sách tự ẩn ra tệp .json</string>
+    <string name="btn_export_backup">Xuất cấu hình (.json)</string>
+    <string name="btn_import_backup">Nhập cấu hình (.json)</string>
+    <string name="action_export_now">Xuất</string>
+    <string name="action_import_now">Nhập</string>
+    <string name="toast_backup_exported">Đã xuất tệp sao lưu cấu hình thành công</string>
+    <string name="toast_backup_imported">Đã khôi phục toàn bộ cấu hình thành công</string>
+    <string name="toast_backup_failed">Tệp sao lưu không hợp lệ hoặc không đọc được</string>
 </resources>

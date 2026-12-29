@@ -24,6 +24,7 @@ import vn.connectopen.nav.data.AppReleaseUpdate
 import vn.connectopen.nav.data.GitHubUpdateChecker
 import vn.connectopen.nav.data.NavAction
 import vn.connectopen.nav.data.NavAllAppsBehavior
+import vn.connectopen.nav.data.NavBackupCodec
 import vn.connectopen.nav.data.NavBarAlignment
 import vn.connectopen.nav.data.NavBarStyle
 import vn.connectopen.nav.data.NavButtonOrder
@@ -58,6 +59,8 @@ data class NavDashboardUiState(
     val installedApps: List<InstalledAppItem> = emptyList(),
     val effectivePinnedPackages: List<String> = emptyList(),
     val effectiveSplitPairs: List<SplitAppPair> = emptyList(),
+    val autoHidePackages: List<String> = emptyList(),
+    val drivingContinuousMinutes: Int = 0,
     val roadLabel: String? = null,
     val hasLocationPermission: Boolean = false,
     val isIgnoringBatteryOptimizations: Boolean = false,
@@ -139,11 +142,25 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
+    private data class ExtraSafetySlice(
+        val autoHideApps: List<String>,
+        val drivingMinutes: Int,
+        val roadLabel: String?
+    )
+
+    private val extraSafetySliceFlow = combine(
+        store.autoHideAppsFlow,
+        NavServiceState.drivingContinuousMinutes,
+        store.roadLabelFlow
+    ) { autoHideApps, drivingMinutes, roadLabel ->
+        ExtraSafetySlice(autoHideApps, drivingMinutes, roadLabel)
+    }
+
     val uiState: StateFlow<NavDashboardUiState> = combine(
         store.settingsFlow,
         store.pinnedAppsFlow,
         store.splitPairsFlow,
-        store.roadLabelFlow,
+        extraSafetySliceFlow,
         installedAppsFlow,
         statusSliceFlow,
         updateSliceFlow
@@ -152,7 +169,8 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
         @Suppress("UNCHECKED_CAST")
         val pinnedPair = values[1] as Pair<List<String>, Boolean>
         val splitPairsSnap = values[2] as NavPreferencesStore.SplitPairsSnapshot
-        val roadLabel = values[3] as String?
+        val extra = values[3] as ExtraSafetySlice
+        val roadLabel = extra.roadLabel
         @Suppress("UNCHECKED_CAST")
         val installed = values[4] as List<InstalledAppItem>
         val status = values[5] as StatusUiSlice
@@ -184,6 +202,8 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
             installedApps = installed,
             effectivePinnedPackages = effectivePinned,
             effectiveSplitPairs = effectiveSplits,
+            autoHidePackages = extra.autoHideApps.filter { it in installedPkgs }.ifEmpty { extra.autoHideApps },
+            drivingContinuousMinutes = extra.drivingMinutes,
             roadLabel = roadLabel,
             hasLocationPermission = status.hasLocation,
             isIgnoringBatteryOptimizations = status.ignoringBattery,
@@ -448,6 +468,43 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
 
     fun testSplitPair(pairIndex: Int = 0): Boolean = NavServiceState.triggerSplitPair(pairIndex)
     fun testSpeakTimeNow(): Boolean = NavServiceState.triggerSpeakTimeNow()
+    fun testFatigueReminder(): Boolean = NavServiceState.triggerTestFatigueReminder()
+
+    fun setAutoHideByAppEnabled(enabled: Boolean) = update { it.copy(autoHideByAppEnabled = enabled) }
+
+    fun toggleAutoHideApp(packageName: String) {
+        viewModelScope.launch {
+            val current = uiState.value.autoHidePackages
+            val next = if (packageName in current) {
+                current.filterNot { it == packageName }
+            } else {
+                (current + packageName).distinct()
+            }
+            store.saveAutoHideApps(next)
+        }
+    }
+
+    fun removeAutoHideApp(packageName: String) {
+        viewModelScope.launch {
+            val current = uiState.value.autoHidePackages
+            store.saveAutoHideApps(current.filterNot { it == packageName })
+        }
+    }
+
+    fun setAutoLaunchPairOnBoot(enabled: Boolean) = update { it.copy(autoLaunchPairOnBoot = enabled) }
+    fun setBootLaunchDelaySec(sec: Int) = update { it.copy(bootLaunchDelaySec = sec) }
+    fun setDrivingFatigueReminderEnabled(enabled: Boolean) =
+        update { it.copy(drivingFatigueReminderEnabled = enabled) }
+    fun setDrivingFatigueMinutes(minutes: Int) =
+        update { it.copy(drivingFatigueMinutes = minutes) }
+
+    suspend fun exportBackupJson(): String = NavBackupCodec.exportToJson(store.exportBackupBundle())
+
+    suspend fun importBackupJson(rawJson: String): Boolean {
+        val bundle = NavBackupCodec.importFromJson(rawJson) ?: return false
+        store.applyBackupBundle(bundle)
+        return true
+    }
 
     fun setVisibilityMode(mode: NavVisibilityMode) = update { it.copy(visibilityMode = mode, isCollapsed = false) }
     fun setAutoHideDelaySec(sec: Int) = update { it.copy(autoHideDelaySec = sec) }

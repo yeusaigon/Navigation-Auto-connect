@@ -7,11 +7,14 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import vn.connectopen.nav.data.ClockCyclePolicy
+import vn.connectopen.nav.data.DrivingFatiguePolicy
 import vn.connectopen.nav.data.GitHubUpdateChecker
 import vn.connectopen.nav.data.HolidayCalendarPolicy
 import vn.connectopen.nav.data.HolidayEmblem
 import vn.connectopen.nav.data.NavAction
 import vn.connectopen.nav.data.NavAllAppsBehavior
+import vn.connectopen.nav.data.NavBackupBundle
+import vn.connectopen.nav.data.NavBackupCodec
 import vn.connectopen.nav.data.NavBarAlignment
 import vn.connectopen.nav.data.NavButtonOrder
 import vn.connectopen.nav.data.NavDockEdge
@@ -76,6 +79,11 @@ class NavSettingsTest {
         assertTrue(settings.coloredIcons)
         assertEquals(NavIconPack.AUTOMOTIVE_PRO, settings.iconPack)
         assertEquals(4, NavIconPack.entries.size)
+        assertTrue(settings.autoHideByAppEnabled)
+        assertFalse(settings.autoLaunchPairOnBoot)
+        assertEquals(8, settings.bootLaunchDelaySec)
+        assertTrue(settings.drivingFatigueReminderEnabled)
+        assertEquals(120, settings.drivingFatigueMinutes)
         assertEquals(NavQuickAppsMode.PINNED, settings.quickAppsMode)
         assertTrue(settings.splitPairEnabled)
         assertEquals(NavSplitPairShortcutPosition.NEAR_QUICK_APPS, settings.splitPairShortcutPosition)
@@ -432,6 +440,89 @@ class NavSettingsTest {
             set(2026, Calendar.DECEMBER, 29, 18, 0, 0)
         }
         assertEquals("29/12", ClockCyclePolicy.formatCompactDate(cal.timeInMillis))
+    }
+
+    @Test
+    fun `backup codec round-trips all settings, split pairs, pinned apps, and auto-hide apps`() {
+        val original = NavBackupBundle(
+            settings = NavSettings(
+                iconPack = NavIconPack.CYBER_HUD,
+                dockEdge = NavDockEdge.BOTTOM,
+                autoLaunchPairOnBoot = true,
+                bootLaunchDelaySec = 10,
+                drivingFatigueReminderEnabled = true,
+                drivingFatigueMinutes = 120,
+                autoHideByAppEnabled = true
+            ),
+            pinnedApps = listOf("com.google.android.apps.maps", "vn.personal.vohradio"),
+            pinnedCustomized = true,
+            splitPairs = listOf(
+                SplitAppPair("com.google.android.apps.maps", "com.google.android.youtube"),
+                SplitAppPair("com.google.android.apps.maps", "vn.personal.vohradio"),
+                SplitAppPair("com.google.android.youtube", "com.spotify.music")
+            ),
+            splitPairsCustomized = true,
+            autoHideApps = listOf("com.example.camera360", "com.example.reverse")
+        )
+        val json = NavBackupCodec.exportToJson(original)
+        val restored = NavBackupCodec.importFromJson(json)
+        assertNotNull(restored)
+        assertEquals(original.settings, restored?.settings)
+        assertEquals(original.pinnedApps, restored?.pinnedApps)
+        assertEquals(original.splitPairs, restored?.splitPairs)
+        assertEquals(original.autoHideApps, restored?.autoHideApps)
+        assertNull(NavBackupCodec.importFromJson("not valid json"))
+    }
+
+    @Test
+    fun `driving fatigue tracker speaks 2h break reminder and resets after 10 min rest`() {
+        val t0 = 1_700_000_000_000L
+        var session = DrivingFatiguePolicy.onLocationSample(
+            state = DrivingFatiguePolicy.SessionState(),
+            lat = 10.80,
+            lng = 106.70,
+            hasSpeed = true,
+            speedMps = 8.0f, // ~29 km/h
+            nowMs = t0
+        )
+        assertEquals(0, session.continuousMinutesAt(t0))
+
+        // Continuous driving for 116 minutes (periodic GPS updates + brief 3-min traffic stop)
+        for (min in 5..115 step 5) {
+            session = DrivingFatiguePolicy.onLocationSample(
+                state = session,
+                lat = 10.80 + min * 0.001,
+                lng = 106.70 + min * 0.001,
+                hasSpeed = true,
+                speedMps = 12.0f,
+                nowMs = t0 + min * 60_000L
+            )
+        }
+        val t116Move = t0 + 116 * 60_000L
+        session = DrivingFatiguePolicy.onLocationSample(session, 10.92, 106.82, true, 12.0f, t116Move)
+        val t119Check = t0 + 119 * 60_000L
+        val (s119, msg119) = DrivingFatiguePolicy.evaluateReminder(session, true, 120, t119Check, isEnglish = false)
+        assertNull(msg119)
+
+        // At 120 minutes, gentle Vietnamese reminder fires
+        val t120Check = t0 + 120 * 60_000L
+        val (s120, msg120) = DrivingFatiguePolicy.evaluateReminder(s119, true, 120, t120Check, isEnglish = false)
+        assertEquals("Bạn đã lái xe liên tục 2 giờ. Nên dừng nghỉ giải lao.", msg120)
+
+        // Next minute (121m) does not repeat immediately
+        val (s121, msg121) = DrivingFatiguePolicy.evaluateReminder(s120, true, 120, t0 + 121 * 60_000L, isEnglish = false)
+        assertNull(msg121)
+
+        // Resting stationary >= 10 minutes resets session cleanly
+        val (sReset, msgAfterRest) = DrivingFatiguePolicy.evaluateReminder(
+            s121,
+            true,
+            120,
+            t116Move + DrivingFatiguePolicy.REST_RESET_IDLE_MS,
+            isEnglish = false
+        )
+        assertNull(msgAfterRest)
+        assertNull(sReset.drivingStartMs)
     }
 
     @Test

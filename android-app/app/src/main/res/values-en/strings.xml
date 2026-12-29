@@ -200,4 +200,36 @@
     <string name="update_dialog_title">New update available (v%1$s)</string>
     <string name="update_dialog_compare">Current: v%1$s → New: v%2$s</string>
     <string name="update_up_to_date">You are on the latest version.</string>
+
+    <string name="toggle_boot_split_launch">Auto-launch Pair 1 on car start</string>
+    <string name="hint_boot_split_launch">Automatically launch Split Pair 1 after the Android head unit boots up</string>
+    <string name="slider_boot_launch_delay">Boot stabilization delay</string>
+
+    <string name="toggle_driving_fatigue">Continuous driving rest reminder</string>
+    <string name="hint_driving_fatigue">Tracks GPS movement (&gt;10 km/h) and resets automatically after a 10-minute rest stop</string>
+    <string name="label_fatigue_threshold">Reminder threshold:</string>
+    <string name="fatigue_1h">1h</string>
+    <string name="fatigue_1h30">1.5h</string>
+    <string name="fatigue_2h">2h</string>
+    <string name="fatigue_3h">3h</string>
+    <string name="fatigue_status_active">Tracking: %1$d min continuous driving</string>
+    <string name="fatigue_needs_location">Location permission is needed to track continuous driving</string>
+    <string name="btn_test_fatigue">Test 2-hour rest reminder</string>
+
+    <string name="section_auto_hide_apps">Auto-Hide Bar by App (Camera 360 / Reverse)</string>
+    <string name="toggle_auto_hide_by_app">Auto-hide bar for selected apps</string>
+    <string name="hint_auto_hide_by_app">Hides the overlay automatically so it never covers Camera 360 guidelines or fullscreen apps</string>
+    <string name="btn_pick_auto_hide_apps">+ Choose auto-hide apps (%1$d)</string>
+    <string name="picker_auto_hide_title">Select apps that auto-hide the bar</string>
+    <string name="auto_hide_empty_note">No apps selected yet. Tap above to pick Camera 360 or fullscreen apps.</string>
+
+    <string name="section_backup_restore">Backup &amp; Restore Configuration</string>
+    <string name="backup_desc">Export all settings, pinned apps, split pairs, and auto-hide apps to a portable .json file</string>
+    <string name="btn_export_backup">Export Config (.json)</string>
+    <string name="btn_import_backup">Import Config (.json)</string>
+    <string name="action_export_now">Export</string>
+    <string name="action_import_now">Import</string>
+    <string name="toast_backup_exported">Configuration backup exported successfully</string>
+    <string name="toast_backup_imported">Configuration restored successfully</string>
+    <string name="toast_backup_failed">Invalid or unreadable backup file</string>
 </resources>

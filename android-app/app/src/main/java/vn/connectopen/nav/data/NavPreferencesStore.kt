@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.navDataStore: DataStore<Preferences> by preferencesDataStore(name = "nav_connect_prefs")
@@ -43,6 +44,13 @@ class NavPreferencesStore(private val context: Context) {
         val SPLIT_PAIR_CUSTOMIZED = booleanPreferencesKey("split_pair_customized")
         val SPLIT_PAIRS_SPEC = stringPreferencesKey("split_pairs_spec")
         val SPLIT_PAIRS_CUSTOMIZED = booleanPreferencesKey("split_pairs_customized")
+        val AUTO_HIDE_APPS_CSV = stringPreferencesKey("auto_hide_apps_csv")
+        val AUTO_HIDE_BY_APP_ENABLED = booleanPreferencesKey("auto_hide_by_app_enabled")
+        val AUTO_LAUNCH_ON_BOOT = booleanPreferencesKey("auto_launch_on_boot")
+        val BOOT_LAUNCH_DELAY_SEC = intPreferencesKey("boot_launch_delay_sec")
+        val DRIVING_FATIGUE_ENABLED = booleanPreferencesKey("driving_fatigue_enabled")
+        val DRIVING_FATIGUE_MINUTES = intPreferencesKey("driving_fatigue_minutes")
+        val LAST_BOOT_ELAPSED_MS = stringPreferencesKey("last_boot_elapsed_ms")
         val VISIBILITY_MODE = stringPreferencesKey("visibility_mode")
         val AUTO_HIDE_SEC = intPreferencesKey("auto_hide_sec")
         val AUTO_DODGE_KEYBOARD = booleanPreferencesKey("auto_dodge_keyboard")
@@ -103,6 +111,10 @@ class NavPreferencesStore(private val context: Context) {
         prefs[Keys.ROAD_LABEL]?.takeIf { it.isNotBlank() }
     }
 
+    val autoHideAppsFlow: Flow<List<String>> = context.navDataStore.data.map { prefs ->
+        parseCsv(prefs[Keys.AUTO_HIDE_APPS_CSV])
+    }
+
     private fun parseCsv(raw: String?): List<String> =
         raw?.split(',')
             ?.map { it.trim() }
@@ -161,45 +173,108 @@ class NavPreferencesStore(private val context: Context) {
         }
     }
 
+    suspend fun saveAutoHideApps(packages: List<String>) {
+        context.navDataStore.edit { prefs ->
+            prefs[Keys.AUTO_HIDE_APPS_CSV] = packages.distinct().joinToString(",")
+        }
+    }
+
+    suspend fun checkAndMarkBootSession(currentElapsedMs: Long, bootReceiverFired: Boolean): Boolean {
+        var shouldRun = false
+        context.navDataStore.edit { prefs ->
+            val prevElapsed = prefs[Keys.LAST_BOOT_ELAPSED_MS]?.toLongOrNull() ?: Long.MAX_VALUE
+            val freshBoot = bootReceiverFired ||
+                currentElapsedMs < prevElapsed ||
+                (prevElapsed == Long.MAX_VALUE && currentElapsedMs < 180_000L)
+            if (freshBoot) {
+                shouldRun = true
+            }
+            prefs[Keys.LAST_BOOT_ELAPSED_MS] = currentElapsedMs.toString()
+        }
+        return shouldRun
+    }
+
+    suspend fun exportBackupBundle(): NavBackupBundle {
+        val prefs = context.navDataStore.data.first()
+        return NavBackupBundle(
+            settings = decode(prefs).normalized(),
+            pinnedApps = parseCsv(prefs[Keys.PINNED_APPS_CSV]),
+            pinnedCustomized = prefs[Keys.PINNED_APPS_CUSTOMIZED] ?: false,
+            splitPairs = RecentAppsPolicy.parseSplitPairs(prefs[Keys.SPLIT_PAIRS_SPEC]),
+            splitPairsCustomized = prefs[Keys.SPLIT_PAIRS_CUSTOMIZED] ?: false,
+            autoHideApps = parseCsv(prefs[Keys.AUTO_HIDE_APPS_CSV])
+        )
+    }
+
+    suspend fun applyBackupBundle(bundle: NavBackupBundle) {
+        val next = bundle.settings.normalized()
+        context.navDataStore.edit { prefs ->
+            writeSettings(prefs, next)
+            prefs[Keys.COMPACT_V18_APPLIED] = true
+            prefs[Keys.PINNED_APPS_CSV] = bundle.pinnedApps.distinct().joinToString(",")
+            prefs[Keys.PINNED_APPS_CUSTOMIZED] = bundle.pinnedCustomized
+            val limitedPairs = bundle.splitPairs.take(NavSettings.MAX_SPLIT_PAIRS)
+            prefs[Keys.SPLIT_PAIRS_SPEC] = RecentAppsPolicy.serializeSplitPairs(limitedPairs)
+            prefs[Keys.SPLIT_PAIRS_CUSTOMIZED] = bundle.splitPairsCustomized
+            val firstPair = limitedPairs.firstOrNull()
+            prefs[Keys.SPLIT_PAIR_PRIMARY] = firstPair?.primaryPkg.orEmpty()
+            prefs[Keys.SPLIT_PAIR_SECONDARY] = firstPair?.secondaryPkg.orEmpty()
+            prefs[Keys.SPLIT_PAIR_CUSTOMIZED] = bundle.splitPairsCustomized && firstPair != null
+            prefs[Keys.AUTO_HIDE_APPS_CSV] = bundle.autoHideApps.distinct().joinToString(",")
+        }
+    }
+
     suspend fun update(transform: (NavSettings) -> NavSettings) {
         context.navDataStore.edit { prefs ->
             prefs[Keys.COMPACT_V18_APPLIED] = true
             val current = decode(prefs)
             val next = transform(current).normalized()
-            prefs[Keys.BAR_ENABLED] = next.barEnabled
-            prefs[Keys.DOCK_EDGE] = next.dockEdge.name
-            prefs[Keys.BAR_ALIGNMENT] = next.barAlignment.name
-            prefs[Keys.BAR_STYLE] = next.barStyle.name
-            prefs[Keys.THEME_MODE] = next.themeMode.name
-            prefs[Keys.KEY_LAYOUT_MODE] = next.keyLayoutMode.name
-            prefs[Keys.BUTTON_ORDER] = next.buttonOrder.name
-            prefs[Keys.SHOW_ALL_APPS] = next.showAllAppsButton
-            prefs[Keys.ALL_APPS_BEHAVIOR] = next.allAppsBehavior.name
-            prefs[Keys.SHOW_CLOCK] = next.showClock
-            prefs[Keys.TOP_BANNER_MODE] = next.topBannerMode.name
-            prefs[Keys.CLOCK_FLIP_SEC] = next.clockFlipIntervalSec
-            prefs[Keys.HALF_HOUR_VOICE_CHIME] = next.halfHourVoiceChime
-            prefs[Keys.ICON_PACK] = next.iconPack.name
-            prefs[Keys.COLORED_ICONS] = next.coloredIcons
-            prefs[Keys.QUICK_APPS_MODE] = next.quickAppsMode.name
-            prefs[Keys.RECENT_APPS_COUNT] = next.recentAppsCount
-            prefs[Keys.SPLIT_PAIR_ENABLED] = next.splitPairEnabled
-            prefs[Keys.SPLIT_PAIR_POS] = next.splitPairShortcutPosition.name
-            prefs[Keys.VISIBILITY_MODE] = next.visibilityMode.name
-            prefs[Keys.AUTO_HIDE_SEC] = next.autoHideDelaySec
-            prefs[Keys.AUTO_DODGE_KEYBOARD] = next.autoDodgeKeyboard
-            prefs[Keys.DOUBLE_TAP_RECENTS] = next.doubleTapRecentsSwitch
-            prefs[Keys.HOME_LONG_PRESS] = next.homeLongPressAction.name
-            prefs[Keys.THICKNESS_DP] = next.barThicknessDp
-            prefs[Keys.ICON_SIZE_DP] = next.iconSizeDp
-            prefs[Keys.OPACITY_PERCENT] = next.bgOpacityPercent
-            prefs[Keys.SPACING_DP] = next.buttonSpacingDp
-            prefs[Keys.SHOW_COLLAPSE] = next.showCollapseButton
-            prefs[Keys.IS_COLLAPSED] = next.isCollapsed
-            prefs[Keys.HAPTIC_ENABLED] = next.hapticEnabled
-            prefs[Keys.FLOATING_X] = next.floatingX
-            prefs[Keys.FLOATING_Y] = next.floatingY
+            writeSettings(prefs, next)
         }
+    }
+
+    private fun writeSettings(
+        prefs: androidx.datastore.preferences.core.MutablePreferences,
+        next: NavSettings
+    ) {
+        prefs[Keys.BAR_ENABLED] = next.barEnabled
+        prefs[Keys.DOCK_EDGE] = next.dockEdge.name
+        prefs[Keys.BAR_ALIGNMENT] = next.barAlignment.name
+        prefs[Keys.BAR_STYLE] = next.barStyle.name
+        prefs[Keys.THEME_MODE] = next.themeMode.name
+        prefs[Keys.KEY_LAYOUT_MODE] = next.keyLayoutMode.name
+        prefs[Keys.BUTTON_ORDER] = next.buttonOrder.name
+        prefs[Keys.SHOW_ALL_APPS] = next.showAllAppsButton
+        prefs[Keys.ALL_APPS_BEHAVIOR] = next.allAppsBehavior.name
+        prefs[Keys.SHOW_CLOCK] = next.showClock
+        prefs[Keys.TOP_BANNER_MODE] = next.topBannerMode.name
+        prefs[Keys.CLOCK_FLIP_SEC] = next.clockFlipIntervalSec
+        prefs[Keys.HALF_HOUR_VOICE_CHIME] = next.halfHourVoiceChime
+        prefs[Keys.ICON_PACK] = next.iconPack.name
+        prefs[Keys.COLORED_ICONS] = next.coloredIcons
+        prefs[Keys.QUICK_APPS_MODE] = next.quickAppsMode.name
+        prefs[Keys.RECENT_APPS_COUNT] = next.recentAppsCount
+        prefs[Keys.SPLIT_PAIR_ENABLED] = next.splitPairEnabled
+        prefs[Keys.SPLIT_PAIR_POS] = next.splitPairShortcutPosition.name
+        prefs[Keys.AUTO_HIDE_BY_APP_ENABLED] = next.autoHideByAppEnabled
+        prefs[Keys.AUTO_LAUNCH_ON_BOOT] = next.autoLaunchPairOnBoot
+        prefs[Keys.BOOT_LAUNCH_DELAY_SEC] = next.bootLaunchDelaySec
+        prefs[Keys.DRIVING_FATIGUE_ENABLED] = next.drivingFatigueReminderEnabled
+        prefs[Keys.DRIVING_FATIGUE_MINUTES] = next.drivingFatigueMinutes
+        prefs[Keys.VISIBILITY_MODE] = next.visibilityMode.name
+        prefs[Keys.AUTO_HIDE_SEC] = next.autoHideDelaySec
+        prefs[Keys.AUTO_DODGE_KEYBOARD] = next.autoDodgeKeyboard
+        prefs[Keys.DOUBLE_TAP_RECENTS] = next.doubleTapRecentsSwitch
+        prefs[Keys.HOME_LONG_PRESS] = next.homeLongPressAction.name
+        prefs[Keys.THICKNESS_DP] = next.barThicknessDp
+        prefs[Keys.ICON_SIZE_DP] = next.iconSizeDp
+        prefs[Keys.OPACITY_PERCENT] = next.bgOpacityPercent
+        prefs[Keys.SPACING_DP] = next.buttonSpacingDp
+        prefs[Keys.SHOW_COLLAPSE] = next.showCollapseButton
+        prefs[Keys.IS_COLLAPSED] = next.isCollapsed
+        prefs[Keys.HAPTIC_ENABLED] = next.hapticEnabled
+        prefs[Keys.FLOATING_X] = next.floatingX
+        prefs[Keys.FLOATING_Y] = next.floatingY
     }
 
     suspend fun resetDefaults() {
@@ -229,6 +304,11 @@ class NavPreferencesStore(private val context: Context) {
             prefs[Keys.SPLIT_PAIR_POS],
             NavSplitPairShortcutPosition.NEAR_QUICK_APPS
         ),
+        autoHideByAppEnabled = prefs[Keys.AUTO_HIDE_BY_APP_ENABLED] ?: true,
+        autoLaunchPairOnBoot = prefs[Keys.AUTO_LAUNCH_ON_BOOT] ?: false,
+        bootLaunchDelaySec = prefs[Keys.BOOT_LAUNCH_DELAY_SEC] ?: NavSettings.DEFAULT_BOOT_LAUNCH_DELAY_SEC,
+        drivingFatigueReminderEnabled = prefs[Keys.DRIVING_FATIGUE_ENABLED] ?: true,
+        drivingFatigueMinutes = prefs[Keys.DRIVING_FATIGUE_MINUTES] ?: NavSettings.DEFAULT_FATIGUE_MINUTES,
         visibilityMode = enumOrDefault(prefs[Keys.VISIBILITY_MODE], NavVisibilityMode.AUTO_PEEK_SLIM),
         autoHideDelaySec = prefs[Keys.AUTO_HIDE_SEC] ?: NavSettings.DEFAULT_AUTO_HIDE_SEC,
         autoDodgeKeyboard = prefs[Keys.AUTO_DODGE_KEYBOARD] ?: true,
