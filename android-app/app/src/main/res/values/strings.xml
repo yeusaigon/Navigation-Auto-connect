@@ -83,6 +83,11 @@
     <string name="toggle_half_hour_voice">Đọc giờ bằng giọng nói mỗi nửa giờ (:30)</string>
     <string name="hint_half_hour_voice">Tự động đọc lúc :30 (ví dụ “Bây giờ là 22 giờ 30 phút”) và tự hạ nhỏ nhạc khi đọc; bỏ qua tròn giờ :00 để không trùng đài FM.</string>
     <string name="btn_test_speak_time">Thử đọc giờ ngay</string>
+    <string name="label_icon_pack">Bộ biểu tượng nút bấm</string>
+    <string name="pack_auto_pro">Automotive Pro</string>
+    <string name="pack_apple_filled">Apple Đặc khối</string>
+    <string name="pack_cyber_hud">Cyber HUD</string>
+    <string name="pack_keycaps">Phím Vô-lăng</string>
     <string name="toggle_colored_icons">Phím màu sắc nét viền đen kiểu phụ đề (giữ màu nổi bật)</string>
     <string name="label_quick_apps_mode">Lối tắt ứng dụng trên thanh</string>
     <string name="quick_mode_pinned">Ghim app yêu thích</string>

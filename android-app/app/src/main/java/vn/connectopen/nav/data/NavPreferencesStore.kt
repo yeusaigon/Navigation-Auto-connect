@@ -29,6 +29,7 @@ class NavPreferencesStore(private val context: Context) {
         val TOP_BANNER_MODE = stringPreferencesKey("top_banner_mode")
         val CLOCK_FLIP_SEC = intPreferencesKey("clock_flip_sec")
         val HALF_HOUR_VOICE_CHIME = booleanPreferencesKey("half_hour_voice_chime")
+        val ICON_PACK = stringPreferencesKey("icon_pack")
         val COLORED_ICONS = booleanPreferencesKey("colored_icons")
         val QUICK_APPS_MODE = stringPreferencesKey("quick_apps_mode")
         val RECENT_APPS_COUNT = intPreferencesKey("recent_apps_count")
@@ -146,6 +147,7 @@ class NavPreferencesStore(private val context: Context) {
             prefs[Keys.TOP_BANNER_MODE] = next.topBannerMode.name
             prefs[Keys.CLOCK_FLIP_SEC] = next.clockFlipIntervalSec
             prefs[Keys.HALF_HOUR_VOICE_CHIME] = next.halfHourVoiceChime
+            prefs[Keys.ICON_PACK] = next.iconPack.name
             prefs[Keys.COLORED_ICONS] = next.coloredIcons
             prefs[Keys.QUICK_APPS_MODE] = next.quickAppsMode.name
             prefs[Keys.RECENT_APPS_COUNT] = next.recentAppsCount
@@ -186,6 +188,7 @@ class NavPreferencesStore(private val context: Context) {
         topBannerMode = enumOrDefault(prefs[Keys.TOP_BANNER_MODE], TopBannerMode.SMART_AUTO),
         clockFlipIntervalSec = prefs[Keys.CLOCK_FLIP_SEC] ?: NavSettings.DEFAULT_CLOCK_FLIP_SEC,
         halfHourVoiceChime = prefs[Keys.HALF_HOUR_VOICE_CHIME] ?: true,
+        iconPack = enumOrDefault(prefs[Keys.ICON_PACK], NavIconPack.AUTOMOTIVE_PRO),
         coloredIcons = prefs[Keys.COLORED_ICONS] ?: true,
         quickAppsMode = enumOrDefault(prefs[Keys.QUICK_APPS_MODE], NavQuickAppsMode.PINNED),
         recentAppsCount = prefs[Keys.RECENT_APPS_COUNT] ?: NavSettings.DEFAULT_RECENT_APPS_COUNT,

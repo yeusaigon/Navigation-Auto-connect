@@ -96,6 +96,16 @@ enum class NavSplitPairShortcutPosition {
 }
 
 /**
+ * Custom navigation key icon design personality.
+ */
+enum class NavIconPack {
+    AUTOMOTIVE_PRO,
+    APPLE_FILLED,
+    CYBER_HUD,
+    STEERING_KEYCAPS
+}
+
+/**
  * Logical action types rendered inside the navigation bar.
  */
 enum class NavAction {
@@ -120,6 +130,7 @@ data class NavSettings(
     val topBannerMode: TopBannerMode = TopBannerMode.SMART_AUTO,
     val clockFlipIntervalSec: Int = DEFAULT_CLOCK_FLIP_SEC,
     val halfHourVoiceChime: Boolean = true,
+    val iconPack: NavIconPack = NavIconPack.AUTOMOTIVE_PRO,
     val coloredIcons: Boolean = true,
     val quickAppsMode: NavQuickAppsMode = NavQuickAppsMode.PINNED,
     val recentAppsCount: Int = DEFAULT_RECENT_APPS_COUNT,

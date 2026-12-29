@@ -97,6 +97,7 @@ class MainActivity : ComponentActivity() {
                     },
                     onRefreshRoadNow = { viewModel.refreshRoadNow() },
                     onTestSpeakTimeNow = { viewModel.testSpeakTimeNow() },
+                    onSelectIconPack = { viewModel.setIconPack(it) },
                     onToggleColoredIcons = { viewModel.setColoredIcons(it) },
                     onSelectQuickAppsMode = { viewModel.setQuickAppsMode(it) },
                     onSelectRecentCount = { viewModel.setRecentAppsCount(it) },

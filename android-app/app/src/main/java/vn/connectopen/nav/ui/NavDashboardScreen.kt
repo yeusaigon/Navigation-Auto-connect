@@ -71,6 +71,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
@@ -83,6 +84,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.core.graphics.drawable.toBitmap
 import vn.connectopen.nav.BuildConfig
@@ -97,6 +99,7 @@ import vn.connectopen.nav.data.NavBarStyle
 import vn.connectopen.nav.data.NavButtonOrder
 import vn.connectopen.nav.data.NavDockEdge
 import vn.connectopen.nav.data.NavHomeLongPressAction
+import vn.connectopen.nav.data.NavIconPack
 import vn.connectopen.nav.data.NavKeyLayoutMode
 import vn.connectopen.nav.data.NavQuickAppsMode
 import vn.connectopen.nav.data.NavSettings
@@ -105,6 +108,7 @@ import vn.connectopen.nav.data.NavThemeMode
 import vn.connectopen.nav.data.NavVisibilityMode
 import vn.connectopen.nav.data.TopBannerMode
 import vn.connectopen.nav.data.TopBannerSlotType
+import vn.connectopen.nav.service.NavGlyphView
 import vn.connectopen.nav.ui.theme.LocalApplePalette
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -144,6 +148,7 @@ fun NavDashboardScreen(
     onRequestRoadLocation: () -> Unit,
     onRefreshRoadNow: () -> Unit,
     onTestSpeakTimeNow: () -> Unit,
+    onSelectIconPack: (NavIconPack) -> Unit,
     onToggleColoredIcons: (Boolean) -> Unit,
     onSelectQuickAppsMode: (NavQuickAppsMode) -> Unit,
     onSelectRecentCount: (Int) -> Unit,
@@ -302,6 +307,7 @@ fun NavDashboardScreen(
                         onSelectButtonOrder = onSelectButtonOrder,
                         onToggleAllApps = onToggleAllApps,
                         onSelectAllAppsBehavior = onSelectAllAppsBehavior,
+                        onSelectIconPack = onSelectIconPack,
                         onToggleColoredIcons = onToggleColoredIcons,
                         onSelectQuickAppsMode = onSelectQuickAppsMode,
                         onSelectRecentCount = onSelectRecentCount,
@@ -387,6 +393,7 @@ fun NavDashboardScreen(
                 onSelectButtonOrder = onSelectButtonOrder,
                 onToggleAllApps = onToggleAllApps,
                 onSelectAllAppsBehavior = onSelectAllAppsBehavior,
+                onSelectIconPack = onSelectIconPack,
                 onToggleColoredIcons = onToggleColoredIcons,
                 onSelectQuickAppsMode = onSelectQuickAppsMode,
                 onSelectRecentCount = onSelectRecentCount,
@@ -667,6 +674,7 @@ private fun ActiveTabDetailPane(
     onSelectButtonOrder: (NavButtonOrder) -> Unit,
     onToggleAllApps: (Boolean) -> Unit,
     onSelectAllAppsBehavior: (NavAllAppsBehavior) -> Unit,
+    onSelectIconPack: (NavIconPack) -> Unit,
     onToggleColoredIcons: (Boolean) -> Unit,
     onSelectQuickAppsMode: (NavQuickAppsMode) -> Unit,
     onSelectRecentCount: (Int) -> Unit,
@@ -714,6 +722,7 @@ private fun ActiveTabDetailPane(
             onSelectButtonOrder = onSelectButtonOrder,
             onToggleAllApps = onToggleAllApps,
             onSelectAllAppsBehavior = onSelectAllAppsBehavior,
+            onSelectIconPack = onSelectIconPack,
             onToggleColoredIcons = onToggleColoredIcons,
             onSelectQuickAppsMode = onSelectQuickAppsMode,
             onSelectRecentCount = onSelectRecentCount,
@@ -873,6 +882,7 @@ private fun ButtonsAndAppsTabContent(
     onSelectButtonOrder: (NavButtonOrder) -> Unit,
     onToggleAllApps: (Boolean) -> Unit,
     onSelectAllAppsBehavior: (NavAllAppsBehavior) -> Unit,
+    onSelectIconPack: (NavIconPack) -> Unit,
     onToggleColoredIcons: (Boolean) -> Unit,
     onSelectQuickAppsMode: (NavQuickAppsMode) -> Unit,
     onSelectRecentCount: (Int) -> Unit,
@@ -938,6 +948,18 @@ private fun ButtonsAndAppsTabContent(
                         onSelect = onSelectAllAppsBehavior
                     )
                 }
+                AppleRowDivider()
+                AppleSegmentedRow(
+                    title = stringResource(R.string.label_icon_pack),
+                    options = listOf(
+                        NavIconPack.AUTOMOTIVE_PRO to stringResource(R.string.pack_auto_pro),
+                        NavIconPack.APPLE_FILLED to stringResource(R.string.pack_apple_filled),
+                        NavIconPack.CYBER_HUD to stringResource(R.string.pack_cyber_hud),
+                        NavIconPack.STEERING_KEYCAPS to stringResource(R.string.pack_keycaps)
+                    ),
+                    selected = settings.iconPack,
+                    onSelect = onSelectIconPack
+                )
                 AppleRowDivider()
                 AppleSwitchRow(
                     title = stringResource(R.string.toggle_colored_icons),
@@ -1624,6 +1646,7 @@ private fun PreviewNavBar(
                 if (settings.showAllAppsButton) {
                     PreviewGlyphButton(
                         action = NavAction.ALL_APPS,
+                        iconPack = settings.iconPack,
                         iconColor = previewActionColor(NavAction.ALL_APPS, settings.coloredIcons, monoColor),
                         iconSize = iconSize,
                         onClick = { onTestAction(NavAction.ALL_APPS) }
@@ -1632,6 +1655,7 @@ private fun PreviewNavBar(
                 primaryActions.forEach { action ->
                     PreviewGlyphButton(
                         action = action,
+                        iconPack = settings.iconPack,
                         iconColor = previewActionColor(action, settings.coloredIcons, monoColor),
                         iconSize = iconSize,
                         onClick = { onTestAction(action) }
@@ -1648,6 +1672,7 @@ private fun PreviewNavBar(
                 if (settings.showAllAppsButton) {
                     PreviewGlyphButton(
                         action = NavAction.ALL_APPS,
+                        iconPack = settings.iconPack,
                         iconColor = previewActionColor(NavAction.ALL_APPS, settings.coloredIcons, monoColor),
                         iconSize = iconSize,
                         onClick = { onTestAction(NavAction.ALL_APPS) }
@@ -1678,6 +1703,7 @@ private fun PreviewNavBar(
                     primaryActions.forEach { action ->
                         PreviewGlyphButton(
                             action = action,
+                            iconPack = settings.iconPack,
                             iconColor = previewActionColor(action, settings.coloredIcons, monoColor),
                             iconSize = iconSize,
                             onClick = { onTestAction(action) }
@@ -1881,101 +1907,30 @@ private fun previewActionColor(action: NavAction, colored: Boolean, fallback: Co
 @Composable
 private fun PreviewGlyphButton(
     action: NavAction,
+    iconPack: NavIconPack,
     iconColor: Color,
     iconSize: Dp,
     onClick: () -> Unit
 ) {
+    val colorInt = iconColor.toArgb()
     Box(
         modifier = Modifier
-            .size(width = 26.dp, height = 26.dp)
+            .size(width = 28.dp, height = 26.dp)
             .clip(RoundedCornerShape(8.dp))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.size(iconSize)) {
-            val baseWidth = (size.minDimension * 0.125f).coerceAtLeast(2.2f)
-            val outlineStroke = Stroke(width = baseWidth + 2.4f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-            val stroke = Stroke(width = baseWidth, cap = StrokeCap.Round, join = StrokeJoin.Round)
-            val cx = size.width / 2f
-            val cy = size.height / 2f
-            val r = size.minDimension * 0.36f
-            val backdropColor = Color(0xEB000000)
-
-            fun drawBack(color: Color, s: Stroke) {
-                val path = Path().apply {
-                    moveTo(cx - r * 0.9f, cy)
-                    lineTo(cx + r * 0.72f, cy - r * 0.92f)
-                    lineTo(cx + r * 0.72f, cy + r * 0.92f)
-                    close()
-                }
-                drawPath(path, color = color, style = s)
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { ctx -> NavGlyphView(ctx) },
+            update = { view ->
+                view.glyph = NavGlyphView.glyphFor(action)
+                view.iconPack = iconPack
+                view.iconColor = colorInt
+                view.enableDropShadow = true
+                view.glyphSizePx = iconSize.value * view.resources.displayMetrics.density
             }
-
-            when (action) {
-                NavAction.ALL_APPS -> {
-                    val step = size.minDimension * 0.33f
-                    val dot = (size.minDimension * 0.105f).coerceAtLeast(1.8f)
-                    for (row in -1..1) {
-                        for (col in -1..1) {
-                            drawRoundRect(
-                                color = backdropColor,
-                                topLeft = Offset(cx + col * step - dot - 1.1f, cy + row * step - dot - 1.1f),
-                                size = Size((dot + 1.1f) * 2f, (dot + 1.1f) * 2f),
-                                cornerRadius = CornerRadius(dot * 0.45f, dot * 0.45f)
-                            )
-                            drawRoundRect(
-                                color = iconColor,
-                                topLeft = Offset(cx + col * step - dot, cy + row * step - dot),
-                                size = Size(dot * 2f, dot * 2f),
-                                cornerRadius = CornerRadius(dot * 0.45f, dot * 0.45f)
-                            )
-                        }
-                    }
-                }
-                NavAction.BACK -> {
-                    drawBack(backdropColor, outlineStroke)
-                    drawBack(iconColor, stroke)
-                }
-                NavAction.HOME -> {
-                    drawCircle(color = backdropColor, radius = r * 0.88f, style = outlineStroke)
-                    drawCircle(color = iconColor, radius = r * 0.88f, style = stroke)
-                }
-                NavAction.SPLIT_SCREEN -> {
-                    drawRoundRect(
-                        color = backdropColor,
-                        topLeft = Offset(cx - r * 0.82f, cy - r * 0.82f),
-                        size = Size(r * 1.64f, r * 1.64f),
-                        cornerRadius = CornerRadius(r * 0.3f, r * 0.3f),
-                        style = outlineStroke
-                    )
-                    drawLine(backdropColor, Offset(cx, cy - r * 0.82f), Offset(cx, cy + r * 0.82f), outlineStroke.width)
-                    drawRoundRect(
-                        color = iconColor,
-                        topLeft = Offset(cx - r * 0.82f, cy - r * 0.82f),
-                        size = Size(r * 1.64f, r * 1.64f),
-                        cornerRadius = CornerRadius(r * 0.3f, r * 0.3f),
-                        style = stroke
-                    )
-                    drawLine(iconColor, Offset(cx, cy - r * 0.82f), Offset(cx, cy + r * 0.82f), stroke.width)
-                }
-                NavAction.RECENTS -> {
-                    drawRoundRect(
-                        color = backdropColor,
-                        topLeft = Offset(cx - r * 0.82f, cy - r * 0.82f),
-                        size = Size(r * 1.64f, r * 1.64f),
-                        cornerRadius = CornerRadius(r * 0.32f, r * 0.32f),
-                        style = outlineStroke
-                    )
-                    drawRoundRect(
-                        color = iconColor,
-                        topLeft = Offset(cx - r * 0.82f, cy - r * 0.82f),
-                        size = Size(r * 1.64f, r * 1.64f),
-                        cornerRadius = CornerRadius(r * 0.32f, r * 0.32f),
-                        style = stroke
-                    )
-                }
-            }
-        }
+        )
     }
 }
 

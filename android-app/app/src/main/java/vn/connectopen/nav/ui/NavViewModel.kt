@@ -29,6 +29,7 @@ import vn.connectopen.nav.data.NavBarStyle
 import vn.connectopen.nav.data.NavButtonOrder
 import vn.connectopen.nav.data.NavDockEdge
 import vn.connectopen.nav.data.NavHomeLongPressAction
+import vn.connectopen.nav.data.NavIconPack
 import vn.connectopen.nav.data.NavKeyLayoutMode
 import vn.connectopen.nav.data.NavPreferencesStore
 import vn.connectopen.nav.data.NavQuickAppsMode
@@ -353,6 +354,7 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
     fun setTopBannerMode(mode: TopBannerMode) = update { it.copy(topBannerMode = mode) }
     fun setClockFlipIntervalSec(sec: Int) = update { it.copy(clockFlipIntervalSec = sec) }
     fun setHalfHourVoiceChime(enabled: Boolean) = update { it.copy(halfHourVoiceChime = enabled) }
+    fun setIconPack(pack: NavIconPack) = update { it.copy(iconPack = pack) }
     fun setColoredIcons(colored: Boolean) = update { it.copy(coloredIcons = colored) }
     fun setQuickAppsMode(mode: NavQuickAppsMode) = update {
         val count = if (it.recentAppsCount == 0) 4 else it.recentAppsCount

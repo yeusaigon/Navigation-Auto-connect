@@ -16,6 +16,7 @@ import vn.connectopen.nav.data.NavBarAlignment
 import vn.connectopen.nav.data.NavButtonOrder
 import vn.connectopen.nav.data.NavDockEdge
 import vn.connectopen.nav.data.NavHomeLongPressAction
+import vn.connectopen.nav.data.NavIconPack
 import vn.connectopen.nav.data.NavKeyLayoutMode
 import vn.connectopen.nav.data.NavQuickAppsMode
 import vn.connectopen.nav.data.NavSettings
@@ -72,6 +73,8 @@ class NavSettingsTest {
         assertEquals(5, settings.clockFlipIntervalSec)
         assertEquals(5_000L, settings.clockFlipMillis())
         assertTrue(settings.coloredIcons)
+        assertEquals(NavIconPack.AUTOMOTIVE_PRO, settings.iconPack)
+        assertEquals(4, NavIconPack.entries.size)
         assertEquals(NavQuickAppsMode.PINNED, settings.quickAppsMode)
         assertTrue(settings.splitPairEnabled)
         assertEquals(NavSplitPairShortcutPosition.NEAR_QUICK_APPS, settings.splitPairShortcutPosition)
@@ -377,6 +380,10 @@ class NavSettingsTest {
         assertTrue(parsed?.downloadUrl?.endsWith("app.apk") == true)
 
         assertNull(GitHubUpdateChecker.parseReleaseJson(json, "1.9.0"))
+
+        assertTrue(GitHubUpdateChecker.isNewerVersion("11", "1.9.0"))
+        assertTrue(GitHubUpdateChecker.isNewerVersion("12", "11"))
+        assertFalse(GitHubUpdateChecker.isNewerVersion("11", "11"))
     }
 
     @Test

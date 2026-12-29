@@ -83,6 +83,11 @@
     <string name="toggle_half_hour_voice">Speak time aloud every half hour (:30)</string>
     <string name="hint_half_hour_voice">Announces only at :30 (e.g. “It is 22:30”) with gentle music ducking; skips :00 top-of-hour so it never overlaps FM radio chimes.</string>
     <string name="btn_test_speak_time">Test spoken time now</string>
+    <string name="label_icon_pack">Navigation key icon pack</string>
+    <string name="pack_auto_pro">Automotive Pro</string>
+    <string name="pack_apple_filled">Apple Filled</string>
+    <string name="pack_cyber_hud">Cyber HUD</string>
+    <string name="pack_keycaps">Steering Keycaps</string>
     <string name="toggle_colored_icons">Vibrant colored keys with crisp black subtitle outline</string>
     <string name="label_quick_apps_mode">Quick app shortcuts on bar</string>
     <string name="quick_mode_pinned">Pinned favorites</string>

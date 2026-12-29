@@ -2,7 +2,9 @@
 
 Thanh điều hướng buồng lái trong suốt `0%` dành cho **đầu màn hình Android trên xe hơi**, thuộc hệ sinh thái **Connect Open** (`Phan Minh Trí`).
 
-## Tính năng nổi bật (`v1.9.0`)
+## Tính năng nổi bật (`v11` — Build 11)
+- **4 Bộ biểu tượng nút bấm cá tính (`NavIconPack`):**
+  - Cho phép đổi trực tiếp trong **Phím & Ứng dụng** (Sidebar Cài đặt Apple) với xem trước trực tiếp: **Automotive Pro** (viền công thái học), **Apple Đặc khối** (khối đặc bo tròn), **Cyber HUD** (kỹ thuật vát cạnh phát sáng), và **Phím Vô-lăng** (khung phím cơ nổi).
 - **Giao diện Cài đặt phong cách Apple System Settings (Sáng / Tối):**
   - Bố cục **Sidebar 4 mục + danh sách Inset Grouped** siêu tinh gọn, **khung xem trước trực tiếp neo cố định trên đỉnh**, công tắc iOS xanh lá, thanh gạt Segmented Control và đường kẻ `0.5dp`.
 - **Thanh điều hướng trong suốt 0% & đồng bộ viền đen kiểu phụ đề phim:**

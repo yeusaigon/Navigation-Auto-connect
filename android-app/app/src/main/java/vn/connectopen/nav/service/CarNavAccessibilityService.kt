@@ -71,6 +71,7 @@ import vn.connectopen.nav.data.NavBarAlignment
 import vn.connectopen.nav.data.NavBarStyle
 import vn.connectopen.nav.data.NavDockEdge
 import vn.connectopen.nav.data.NavHomeLongPressAction
+import vn.connectopen.nav.data.NavIconPack
 import vn.connectopen.nav.data.NavPreferencesStore
 import vn.connectopen.nav.data.NavQuickAppsMode
 import vn.connectopen.nav.data.NavSettings
@@ -913,6 +914,7 @@ class CarNavAccessibilityService : AccessibilityService() {
         // 1. Fixed Left-Corner All Apps button
         val allAppsBtn = buildNavButton(
             action = NavAction.ALL_APPS,
+            iconPack = settings.iconPack,
             iconColor = resolveActionColor(NavAction.ALL_APPS, settings.coloredIcons, monochromeIconColor),
             accentColor = actionAccentColor(NavAction.ALL_APPS),
             iconSizePx = iconPx,
@@ -930,6 +932,7 @@ class CarNavAccessibilityService : AccessibilityService() {
         primaryActions.forEachIndexed { index, action ->
             val btn = buildNavButton(
                 action = action,
+                iconPack = settings.iconPack,
                 iconColor = resolveActionColor(action, settings.coloredIcons, monochromeIconColor),
                 accentColor = actionAccentColor(action),
                 iconSizePx = iconPx,
@@ -1710,6 +1713,7 @@ class CarNavAccessibilityService : AccessibilityService() {
 
     private fun buildNavButton(
         action: NavAction,
+        iconPack: NavIconPack,
         iconColor: Int,
         accentColor: Int,
         iconSizePx: Float,
@@ -1735,6 +1739,7 @@ class CarNavAccessibilityService : AccessibilityService() {
 
         val glyphView = NavGlyphView(this).apply {
             glyph = NavGlyphView.glyphFor(action)
+            this.iconPack = iconPack
             this.iconColor = iconColor
             this.enableDropShadow = useShadow
             this.glyphSizePx = iconSizePx
