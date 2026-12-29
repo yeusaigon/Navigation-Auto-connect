@@ -2,7 +2,9 @@
 
 Thanh điều hướng buồng lái trong suốt `0%` dành cho **đầu màn hình Android trên xe hơi**, thuộc hệ sinh thái **Connect Open** (`Phan Minh Trí`).
 
-## Tính năng nổi bật (`v18` — Build 18)
+## Tính năng nổi bật (`v19` — Build 19)
+- **Vá lỗi nhảy vị trí nút khi nảy MacBook Dock (`v19`):**
+  - Thay `bringToFront()` (làm `LinearLayout` đẩy nút vừa bấm xuống cuối hàng) bằng **`translationZ`**, cố định tuyệt đối thứ tự mọi phím khi nảy và xòe cặp `50/50`, kèm đồng bộ timer thu gọn (`dockCollapseRunnable`) tránh đè hiệu ứng khi bấm nhanh.
 - **Hiệu ứng nảy MacBook Dock & Cặp chia đôi `50/50` xòe 2 bên:**
   - Khi chạm bất kỳ phím điều hướng (`⊞ · ◁ · ○ · ◫ · ▢`) hoặc app ghim, nút nảy vọt lên kiểu **MacBook Dock (`1.44×` + sóng lân cận `1.18×`)** bằng `OvershootInterpolator`; cửa sổ tự nới tạm lên trên trong tích tắc rồi thu về đúng `22dp` để không làm che nút trên Google Maps.
   - Khi bấm vào **cặp app chia đôi `50/50`**, cặp vừa nảy lên vừa **xòe tách 2 icon sang hai bên** kèm huy hiệu `+` tím để nhìn rõ trọn vẹn cả hai ứng dụng trước khi mở chia đôi.
