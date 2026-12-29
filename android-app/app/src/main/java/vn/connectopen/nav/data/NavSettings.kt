@@ -114,6 +114,18 @@ enum class NavIconPack {
 }
 
 /**
+ * Independent screen zone for the fixed-size digital clock & road/holiday HUD.
+ */
+enum class ClockPosition {
+    BOTTOM_RIGHT,
+    BOTTOM_LEFT,
+    TOP_RIGHT,
+    TOP_CENTER,
+    TOP_LEFT,
+    FLOATING
+}
+
+/**
  * Logical action types rendered inside the navigation bar.
  */
 enum class NavAction {
@@ -135,6 +147,9 @@ data class NavSettings(
     val showAllAppsButton: Boolean = true,
     val allAppsBehavior: NavAllAppsBehavior = NavAllAppsBehavior.DEFAULT_LAUNCHER_FIRST,
     val showClock: Boolean = true,
+    val clockPosition: ClockPosition = ClockPosition.BOTTOM_RIGHT,
+    val clockFloatingX: Int = 60,
+    val clockFloatingY: Int = 24,
     val use24HourFormat: Boolean = true,
     val autoSyncClock: Boolean = true,
     val clockTimeZoneMode: ClockTimeZoneMode = ClockTimeZoneMode.SMART_VIETNAM_AUTO,
@@ -222,11 +237,11 @@ data class NavSettings(
         clockFlipIntervalSec.coerceIn(MIN_CLOCK_FLIP_SEC, MAX_CLOCK_FLIP_SEC) * 1_000L
 
     companion object {
-        const val MIN_THICKNESS_DP = 34
+        const val MIN_THICKNESS_DP = 22
         const val MAX_THICKNESS_DP = 84
         const val DEFAULT_THICKNESS_DP = 48
 
-        const val MIN_ICON_SIZE_DP = 16
+        const val MIN_ICON_SIZE_DP = 14
         const val MAX_ICON_SIZE_DP = 32
         const val DEFAULT_ICON_SIZE_DP = 20
 
@@ -234,7 +249,7 @@ data class NavSettings(
         const val MAX_OPACITY_PERCENT = 95
         const val DEFAULT_OPACITY_PERCENT = 0
 
-        const val MIN_SPACING_DP = 6
+        const val MIN_SPACING_DP = 4
         const val MAX_SPACING_DP = 48
         const val DEFAULT_SPACING_DP = 14
 

@@ -23,6 +23,7 @@ import kotlinx.coroutines.withContext
 import vn.connectopen.nav.BuildConfig
 import vn.connectopen.nav.data.AccurateClockSync
 import vn.connectopen.nav.data.AppReleaseUpdate
+import vn.connectopen.nav.data.ClockPosition
 import vn.connectopen.nav.data.ClockTimeZoneMode
 import vn.connectopen.nav.data.GitHubUpdateChecker
 import vn.connectopen.nav.data.NavAction
@@ -419,6 +420,7 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
     fun setShowAllAppsButton(show: Boolean) = update { it.copy(showAllAppsButton = show) }
     fun setAllAppsBehavior(behavior: NavAllAppsBehavior) = update { it.copy(allAppsBehavior = behavior) }
     fun setShowClock(show: Boolean) = update { it.copy(showClock = show) }
+    fun setClockPosition(position: ClockPosition) = update { it.copy(clockPosition = position) }
     fun setTopBannerMode(mode: TopBannerMode) = update { it.copy(topBannerMode = mode) }
     fun setClockFlipIntervalSec(sec: Int) = update { it.copy(clockFlipIntervalSec = sec) }
     fun setHalfHourVoiceChime(enabled: Boolean) = update { it.copy(halfHourVoiceChime = enabled) }

@@ -245,5 +245,13 @@
     <string name="tz_smart_vn">Tự động chuẩn (VN)</string>
     <string name="tz_gmt7">Khóa GMT+7</string>
     <string name="tz_system">Theo đầu xe</string>
+    <string name="label_clock_position">Vị trí cụm đồng hồ cố định</string>
+    <string name="hint_clock_position">Cỡ chữ đồng hồ được khóa cố định sắc nét, không bị thu nhỏ khi hạ thanh điều hướng sát mép dưới. Chọn “Tự do” để kéo giữ đặt bất kỳ đâu.</string>
+    <string name="clock_pos_bottom_right">Dưới phải</string>
+    <string name="clock_pos_bottom_left">Dưới trái</string>
+    <string name="clock_pos_top_right">Trên phải</string>
+    <string name="clock_pos_top_center">Trên giữa</string>
+    <string name="clock_pos_top_left">Trên trái</string>
+    <string name="clock_pos_floating">Tự do</string>
     <string name="update_check_failed">Không kiểm tra được (%1$s) — Thử lại</string>
 </resources>

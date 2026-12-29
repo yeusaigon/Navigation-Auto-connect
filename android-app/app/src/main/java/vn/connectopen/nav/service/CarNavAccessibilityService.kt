@@ -68,6 +68,7 @@ import vn.connectopen.nav.MainActivity
 import vn.connectopen.nav.R
 import vn.connectopen.nav.data.AccurateClockSync
 import vn.connectopen.nav.data.ClockCyclePolicy
+import vn.connectopen.nav.data.ClockPosition
 import vn.connectopen.nav.data.DrivingFatiguePolicy
 import vn.connectopen.nav.data.HolidayCalendarPolicy
 import vn.connectopen.nav.data.HolidayEmblem
@@ -118,6 +119,11 @@ class CarNavAccessibilityService : AccessibilityService() {
 
     private var overlayView: View? = null
     private var layoutParams: WindowManager.LayoutParams? = null
+    private var secondaryOverlayView: View? = null
+    private var secondaryLayoutParams: WindowManager.LayoutParams? = null
+    private var clockOverlayView: View? = null
+    private var clockLayoutParams: WindowManager.LayoutParams? = null
+    private var lastMeasuredClockWidthPx: Int = 0
     private var splitDrawerOverlay: View? = null
     private var currentSettings: NavSettings = NavSettings()
     private var storedRecentPackages: List<String> = emptyList()
@@ -655,20 +661,94 @@ class CarNavAccessibilityService : AccessibilityService() {
 
     private fun renderOverlay(settings: NavSettings) {
         mainHandler.removeCallbacks(autoPeekRunnable)
-        val shouldHideForKeyboard = keyboardVisible &&
-            settings.autoDodgeKeyboard &&
-            (settings.dockEdge == NavDockEdge.BOTTOM || settings.dockEdge == NavDockEdge.FLOATING)
+        val shouldHideForKeyboard = keyboardVisible && settings.autoDodgeKeyboard
 
-        if (!settings.barEnabled || tempHidden || hiddenByApp || shouldHideForKeyboard) {
-            removeOverlay()
+        // Tear down old overlays & timers BEFORE building new views so newly scheduled clock/colon timers are not cleared.
+        removeOverlay()
+
+        if (!settings.barEnabled || tempHidden || hiddenByApp) {
+            return
+        }
+
+        // 1. Fixed, independent Clock + Road/Holiday HUD overlay window (never resized by bar thickness slider)
+        val clockIsBottom = settings.clockPosition == ClockPosition.BOTTOM_LEFT ||
+            settings.clockPosition == ClockPosition.BOTTOM_RIGHT
+        if (settings.showClock && !(shouldHideForKeyboard && clockIsBottom)) {
+            val isLight = settings.themeMode == NavThemeMode.LIGHT_DAY
+            val isTransparent = settings.isFullyTransparentBar()
+            val clockTextColor = if (isLight && !isTransparent) Color.parseColor("#111827") else Color.parseColor("#F8FAFC")
+            val cView = buildClockWidget(
+                flipIntervalMs = settings.clockFlipMillis(),
+                textColor = clockTextColor,
+                haptic = settings.hapticEnabled,
+                allowDrag = settings.clockPosition == ClockPosition.FLOATING
+            )
+            val cParams = buildClockLayoutParams(settings)
+            try {
+                windowManager.addView(cView, cParams)
+                clockOverlayView = cView
+                clockLayoutParams = cParams
+                cView.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+                    if (v.width > 0 && v.width != lastMeasuredClockWidthPx) {
+                        lastMeasuredClockWidthPx = v.width
+                        syncBottomOffsetsForClock(settings)
+                    }
+                }
+            } catch (t: Throwable) {
+                NavServiceState.reportError(t.localizedMessage ?: t.javaClass.simpleName)
+            }
+        }
+
+        // 2. Navigation Bar overlay window(s) — flush to bottom edge with ZERO hidden clock height wall
+        val hideNavForKeyboard = shouldHideForKeyboard &&
+            (settings.dockEdge == NavDockEdge.BOTTOM || settings.dockEdge == NavDockEdge.FLOATING)
+        if (hideNavForKeyboard) {
             return
         }
 
         val showSlimHandle = settings.shouldUseSlimEdgeHandle() ||
             (autoPeekTucked && settings.visibilityMode == NavVisibilityMode.AUTO_PEEK_SLIM && settings.dockEdge != NavDockEdge.FLOATING)
 
-        // Tear down old overlay & timers BEFORE building the new bar so newly scheduled clock/colon timers are not cleared.
-        removeOverlay()
+        val useSplitCornerWindows = !showSlimHandle &&
+            !settings.isCollapsed &&
+            settings.dockEdge == NavDockEdge.BOTTOM &&
+            settings.barStyle == NavBarStyle.FULL_STRIP &&
+            settings.isFullyTransparentBar() &&
+            settings.barAlignment != NavBarAlignment.CENTER
+
+        if (useSplitCornerWindows) {
+            val (leftCluster, rightCluster) = buildSplitCornerBarViews(settings)
+            val reservedClockPx = if (settings.showClock) {
+                if (lastMeasuredClockWidthPx > 0) lastMeasuredClockWidthPx else dp(196)
+            } else 0
+            val leftOffsetPx = if (settings.showClock && settings.clockPosition == ClockPosition.BOTTOM_LEFT) {
+                reservedClockPx + dp(6)
+            } else {
+                dp(4)
+            }
+            val rightOffsetPx = if (settings.showClock && settings.clockPosition == ClockPosition.BOTTOM_RIGHT) {
+                reservedClockPx + dp(6)
+            } else {
+                dp(4)
+            }
+            val leftParams = buildCornerBarLayoutParams(settings, Gravity.BOTTOM or Gravity.START, leftOffsetPx)
+            val rightParams = buildCornerBarLayoutParams(settings, Gravity.BOTTOM or Gravity.END, rightOffsetPx)
+            try {
+                windowManager.addView(leftCluster, leftParams)
+                overlayView = leftCluster
+                layoutParams = leftParams
+                if (rightCluster != null) {
+                    windowManager.addView(rightCluster, rightParams)
+                    secondaryOverlayView = rightCluster
+                    secondaryLayoutParams = rightParams
+                }
+                NavServiceState.reportError(null)
+                scheduleAutoPeekIfNeeded()
+            } catch (t: Throwable) {
+                NavServiceState.reportError(t.localizedMessage ?: t.javaClass.simpleName)
+            }
+            return
+        }
 
         val view = when {
             settings.isCollapsed && settings.dockEdge == NavDockEdge.FLOATING -> buildCollapsedFloatingBubble(settings)
@@ -687,6 +767,36 @@ class CarNavAccessibilityService : AccessibilityService() {
             }
         } catch (t: Throwable) {
             NavServiceState.reportError(t.localizedMessage ?: t.javaClass.simpleName)
+        }
+    }
+
+    private fun syncBottomOffsetsForClock(settings: NavSettings) {
+        if (settings.dockEdge != NavDockEdge.BOTTOM || !settings.showClock) return
+        val clockW = lastMeasuredClockWidthPx
+        if (clockW <= 0) return
+
+        val rightLp = secondaryLayoutParams
+        val rightView = secondaryOverlayView
+        if (rightLp != null && rightView != null && settings.clockPosition == ClockPosition.BOTTOM_RIGHT) {
+            val targetX = clockW + dp(6)
+            if (rightLp.x != targetX) {
+                rightLp.x = targetX
+                runCatching { windowManager.updateViewLayout(rightView, rightLp) }
+            }
+        }
+
+        val leftLp = layoutParams
+        val leftView = overlayView
+        if (leftLp != null && leftView != null &&
+            settings.clockPosition == ClockPosition.BOTTOM_LEFT &&
+            (leftLp.gravity and Gravity.HORIZONTAL_GRAVITY_MASK) == Gravity.START &&
+            leftLp.width == WindowManager.LayoutParams.WRAP_CONTENT
+        ) {
+            val targetX = clockW + dp(6)
+            if (leftLp.x != targetX) {
+                leftLp.x = targetX
+                runCatching { windowManager.updateViewLayout(leftView, leftLp) }
+            }
         }
     }
 
@@ -729,6 +839,16 @@ class CarNavAccessibilityService : AccessibilityService() {
         activeLeftEmblemView = null
         activeRightEmblemView = null
         activeTierTextView = null
+        secondaryOverlayView?.let { existing ->
+            runCatching { windowManager.removeViewImmediate(existing) }
+        }
+        secondaryOverlayView = null
+        secondaryLayoutParams = null
+        clockOverlayView?.let { existing ->
+            runCatching { windowManager.removeViewImmediate(existing) }
+        }
+        clockOverlayView = null
+        clockLayoutParams = null
         overlayView?.let { existing ->
             runCatching { windowManager.removeViewImmediate(existing) }
         }
@@ -804,12 +924,7 @@ class CarNavAccessibilityService : AccessibilityService() {
 
         val isVertical = settings.isVerticalBar()
         val isFullStrip = settings.barStyle == NavBarStyle.FULL_STRIP && settings.dockEdge != NavDockEdge.FLOATING
-        // Give transparent 2-tier horizontal clock extra top headroom so Vietnamese diacritics and tall app-matched digits never clip
-        val effectiveThicknessPx = if (!isVertical && settings.showClock) {
-            maxOf(thicknessPx, dp((settings.iconSizeDp + 38).coerceIn(58, 70)))
-        } else {
-            thicknessPx
-        }
+        // Nav bar window strictly honors barThicknessDp (down to 22dp flush) — Clock lives in its own independent window
         val width = when {
             settings.dockEdge == NavDockEdge.FLOATING -> WindowManager.LayoutParams.WRAP_CONTENT
             isVertical -> thicknessPx
@@ -818,7 +933,7 @@ class CarNavAccessibilityService : AccessibilityService() {
         }
         val height = when {
             settings.dockEdge == NavDockEdge.FLOATING -> WindowManager.LayoutParams.WRAP_CONTENT
-            !isVertical -> effectiveThicknessPx
+            !isVertical -> thicknessPx
             isFullStrip -> WindowManager.LayoutParams.MATCH_PARENT
             else -> WindowManager.LayoutParams.WRAP_CONTENT
         }
@@ -859,16 +974,61 @@ class CarNavAccessibilityService : AccessibilityService() {
             } else if (!isFullStrip) {
                 when (settings.dockEdge) {
                     NavDockEdge.BOTTOM -> {
-                        y = dp(2)
-                        if (settings.barAlignment != NavBarAlignment.CENTER) x = dp(6)
+                        // Sit flush on the absolute bottom bezel so apps like Google Maps "Bắt đầu" remain uncovered
+                        y = 0
+                        if (settings.barAlignment != NavBarAlignment.CENTER) x = dp(4)
                     }
                     NavDockEdge.LEFT, NavDockEdge.RIGHT -> {
-                        x = dp(2)
-                        if (settings.barAlignment != NavBarAlignment.CENTER) y = dp(6)
+                        x = 0
+                        if (settings.barAlignment != NavBarAlignment.CENTER) y = dp(4)
                     }
                     NavDockEdge.FLOATING -> Unit
                 }
             }
+        }
+    }
+
+    private fun buildCornerBarLayoutParams(
+        settings: NavSettings,
+        gravity: Int,
+        horizontalOffsetPx: Int
+    ): WindowManager.LayoutParams {
+        val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+        return WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            dp(settings.barThicknessDp),
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            flags,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            this.gravity = gravity
+            x = horizontalOffsetPx
+            y = 0
+        }
+    }
+
+    private fun buildClockLayoutParams(settings: NavSettings): WindowManager.LayoutParams {
+        val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+        val (gravity, ox, oy) = when (settings.clockPosition) {
+            ClockPosition.BOTTOM_RIGHT -> Triple(Gravity.BOTTOM or Gravity.END, dp(4), 0)
+            ClockPosition.BOTTOM_LEFT -> Triple(Gravity.BOTTOM or Gravity.START, dp(4), 0)
+            ClockPosition.TOP_RIGHT -> Triple(Gravity.TOP or Gravity.END, dp(8), dp(22))
+            ClockPosition.TOP_CENTER -> Triple(Gravity.TOP or Gravity.CENTER_HORIZONTAL, 0, dp(2))
+            ClockPosition.TOP_LEFT -> Triple(Gravity.TOP or Gravity.START, dp(8), dp(4))
+            ClockPosition.FLOATING -> Triple(Gravity.TOP or Gravity.START, settings.clockFloatingX, settings.clockFloatingY)
+        }
+        return WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            flags,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            this.gravity = gravity
+            x = ox
+            y = oy
         }
     }
 
@@ -1003,28 +1163,46 @@ class CarNavAccessibilityService : AccessibilityService() {
                     }
                 }
             }
-            val padSide = if (isFullStrip) dp(8) else dp(6)
+            val padSide = if (isFullStrip) dp(6) else dp(4)
             if (isVertical) {
                 setPadding(0, padSide, 0, padSide)
             } else {
-                setPadding(padSide, dp(2), padSide, dp(3))
+                val extraStart = if (isFullStrip && settings.dockEdge == NavDockEdge.BOTTOM && settings.showClock && settings.clockPosition == ClockPosition.BOTTOM_LEFT) {
+                    (if (lastMeasuredClockWidthPx > 0) lastMeasuredClockWidthPx else dp(196)) + dp(6)
+                } else padSide
+                val extraEnd = if (isFullStrip && settings.dockEdge == NavDockEdge.BOTTOM && settings.showClock && settings.clockPosition == ClockPosition.BOTTOM_RIGHT) {
+                    (if (lastMeasuredClockWidthPx > 0) lastMeasuredClockWidthPx else dp(196)) + dp(6)
+                } else padSide
+                // Zero vertical dead padding so bar kisses bottom glass bezel
+                setPadding(extraStart, 0, extraEnd, 0)
             }
         }
 
-        // Uniform bottom-row slot height so all nav keys, app icons, and clock digits sit evenly from bottom edge
+        // Uniform bottom-row slot height strictly obeying barThicknessDp (down to 22dp flush against bezel)
         val breadthPx = if (isVertical) {
-            dp((settings.barThicknessDp - 2).coerceAtLeast(30))
+            dp((settings.barThicknessDp - 2).coerceAtLeast(20))
         } else {
-            dp(30)
+            dp(settings.barThicknessDp)
         }
+        val effectiveIconDp = settings.iconSizeDp.coerceAtMost((settings.barThicknessDp - 2).coerceAtLeast(14))
         val keySizePx = dp(
-            (settings.iconSizeDp + if (isVertical) 12 else 16).coerceIn(
-                if (isVertical) 30 else 34,
+            (effectiveIconDp + if (isVertical) 10 else 12).coerceIn(
+                if (isVertical) 24 else 26,
                 if (isVertical) 40 else 46
             )
         )
-        val spacingPx = dp(if (isVertical) (settings.buttonSpacingDp * 0.65f).roundToInt().coerceAtLeast(4) else settings.buttonSpacingDp)
-        val iconPx = dp(if (isVertical) settings.iconSizeDp.coerceAtMost(24) else settings.iconSizeDp).toFloat()
+        val spacingPx = dp(if (isVertical) (settings.buttonSpacingDp * 0.65f).roundToInt().coerceAtLeast(3) else settings.buttonSpacingDp)
+        val iconPx = dp(effectiveIconDp).toFloat()
+        val quickAppIconDp = if (isVertical) {
+            (settings.barThicknessDp - 4).coerceIn(18, 28)
+        } else {
+            (settings.barThicknessDp - 2).coerceIn(18, 34)
+        }
+        val splitPairIconDp = if (isVertical) {
+            (settings.barThicknessDp - 4).coerceIn(16, 22)
+        } else {
+            (settings.barThicknessDp - 2).coerceIn(18, 26)
+        }
 
         // 1. Fixed Left-Corner All Apps button
         val allAppsBtn = buildNavButton(
@@ -1071,13 +1249,13 @@ class CarNavAccessibilityService : AccessibilityService() {
             packages = displayQuickPackages,
             isVertical = isVertical,
             breadthPx = breadthPx,
-            iconDp = if (isVertical) (settings.iconSizeDp + 3).coerceIn(20, 28) else (settings.iconSizeDp + 7).coerceIn(24, 34),
+            iconDp = quickAppIconDp,
             isLight = isLight && !isTransparent,
             haptic = settings.hapticEnabled,
             allowDrag = allowDrag
         )
 
-        // 3b. 1-Tap Split-Screen App Pairs compact strip (all pairs on bottom; compact +N drawer on short vertical edge)
+        // 3b. Frameless 50/50 overlapping Split-Screen App Pairs strip
         val splitPairShortcut = if (
             settings.splitPairEnabled &&
             settings.splitPairShortcutPosition != NavSplitPairShortcutPosition.LONG_PRESS_ONLY
@@ -1086,27 +1264,14 @@ class CarNavAccessibilityService : AccessibilityService() {
                 pairs = displaySplitPairs,
                 isVertical = isVertical,
                 breadthPx = breadthPx,
-                iconDp = if (isVertical) (settings.iconSizeDp - 3).coerceIn(15, 20) else (settings.iconSizeDp - 1).coerceIn(16, 23),
+                iconDp = splitPairIconDp,
                 isLight = isLight && !isTransparent,
                 haptic = settings.hapticEnabled,
                 allowDrag = allowDrag
             )
         } else null
 
-        // 4. Right-corner Clock widget (app-icon height extra-bold 24h digits + unclipped top road/holiday banner)
-        val appIconDp = if (isVertical) (settings.iconSizeDp + 3).coerceIn(20, 28) else (settings.iconSizeDp + 7).coerceIn(24, 34)
-        val clockWidget = if (settings.showClock) {
-            buildClockWidget(
-                isVertical = isVertical,
-                appIconDp = appIconDp,
-                flipIntervalMs = settings.clockFlipMillis(),
-                textColor = monochromeIconColor,
-                haptic = settings.hapticEnabled,
-                allowDrag = allowDrag
-            )
-        } else null
-
-        // 5. Optional Collapse button
+        // 4. Optional Collapse button (Clock now runs in its own independent fixed-size window)
         val collapseView = if (settings.showCollapseButton) {
             buildCollapseButton(
                 iconColor = secondaryIconColor,
@@ -1118,16 +1283,17 @@ class CarNavAccessibilityService : AccessibilityService() {
 
         fun addDivider(target: LinearLayout) {
             val div = View(this).apply { setBackgroundColor(dividerColor) }
+            val divH = (settings.barThicknessDp - 10).coerceIn(12, 20)
             val lp = if (isVertical) {
-                LinearLayout.LayoutParams(dp(18), dp(1)).apply {
-                    topMargin = dp(3)
-                    bottomMargin = dp(3)
+                LinearLayout.LayoutParams(dp(14), dp(1)).apply {
+                    topMargin = dp(2)
+                    bottomMargin = dp(2)
                 }
             } else {
-                LinearLayout.LayoutParams(dp(1), dp(20)).apply {
-                    marginStart = dp(6)
-                    marginEnd = dp(6)
-                    bottomMargin = dp(5)
+                LinearLayout.LayoutParams(dp(1), dp(divH)).apply {
+                    marginStart = dp(5)
+                    marginEnd = dp(5)
+                    gravity = Gravity.CENTER_VERTICAL
                 }
             }
             target.addView(div, lp)
@@ -1219,14 +1385,11 @@ class CarNavAccessibilityService : AccessibilityService() {
                 }
             }
 
-            if (clockWidget != null) {
-                addDivider(container)
-                container.addView(clockWidget)
-            }
-
             if (collapseView != null) {
-                val lp = LinearLayout.LayoutParams(dp(30), dp(30)).apply {
-                    if (isVertical) topMargin = dp(4) else marginStart = dp(4)
+                val cSize = dp((settings.barThicknessDp - 2).coerceIn(20, 28))
+                val lp = LinearLayout.LayoutParams(cSize, cSize).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    if (isVertical) topMargin = dp(2) else marginStart = dp(3)
                 }
                 container.addView(collapseView, lp)
             }
@@ -1254,13 +1417,11 @@ class CarNavAccessibilityService : AccessibilityService() {
                     container.addView(quickAppsStrip)
                 }
             }
-            if (clockWidget != null) {
-                addDivider(container)
-                container.addView(clockWidget)
-            }
             if (collapseView != null) {
-                val lp = LinearLayout.LayoutParams(dp(30), dp(30)).apply {
-                    if (isVertical) topMargin = dp(4) else marginStart = dp(4)
+                val cSize = dp((settings.barThicknessDp - 2).coerceIn(20, 28))
+                val lp = LinearLayout.LayoutParams(cSize, cSize).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    if (isVertical) topMargin = dp(2) else marginStart = dp(3)
                 }
                 container.addView(collapseView, lp)
             }
@@ -1278,6 +1439,174 @@ class CarNavAccessibilityService : AccessibilityService() {
                 addView(container)
             }
         }
+    }
+
+    /**
+     * Builds two tight corner clusters for Transparent BOTTOM FULL_STRIP so the empty middle space
+     * (where Google Maps "Thêm điểm dừng" / "Chia sẻ" buttons sit) stays 100% touch-pass-through.
+     */
+    private fun buildSplitCornerBarViews(settings: NavSettings): Pair<View, View?> {
+        val monochromeIconColor = Color.parseColor("#F8FAFC")
+        val secondaryIconColor = Color.parseColor("#E2E8F0")
+        val dividerColor = Color.argb(72, 255, 255, 255)
+        val breadthPx = dp(settings.barThicknessDp)
+        val effectiveIconDp = settings.iconSizeDp.coerceAtMost((settings.barThicknessDp - 2).coerceAtLeast(14))
+        val keySizePx = dp((effectiveIconDp + 12).coerceIn(26, 46))
+        val spacingPx = dp(settings.buttonSpacingDp)
+        val iconPx = dp(effectiveIconDp).toFloat()
+        val quickAppIconDp = (settings.barThicknessDp - 2).coerceIn(18, 34)
+        val splitPairIconDp = (settings.barThicknessDp - 2).coerceIn(18, 26)
+
+        val allAppsBtn = buildNavButton(
+            action = NavAction.ALL_APPS,
+            iconPack = settings.iconPack,
+            iconColor = resolveActionColor(NavAction.ALL_APPS, settings.coloredIcons, monochromeIconColor),
+            accentColor = actionAccentColor(NavAction.ALL_APPS),
+            iconSizePx = iconPx,
+            useShadow = true,
+            allowDrag = false,
+            haptic = settings.hapticEnabled
+        )
+        val navCluster = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        settings.orderedPrimaryActions().forEachIndexed { index, action ->
+            val btn = buildNavButton(
+                action = action,
+                iconPack = settings.iconPack,
+                iconColor = resolveActionColor(action, settings.coloredIcons, monochromeIconColor),
+                accentColor = actionAccentColor(action),
+                iconSizePx = iconPx,
+                useShadow = true,
+                allowDrag = false,
+                haptic = settings.hapticEnabled
+            )
+            navCluster.addView(
+                btn,
+                LinearLayout.LayoutParams(keySizePx, breadthPx).apply {
+                    if (index > 0) marginStart = spacingPx / 2
+                }
+            )
+        }
+        val quickAppsStrip = buildQuickAppsStrip(
+            packages = displayQuickPackages,
+            isVertical = false,
+            breadthPx = breadthPx,
+            iconDp = quickAppIconDp,
+            isLight = false,
+            haptic = settings.hapticEnabled,
+            allowDrag = false
+        )
+        val splitPairShortcut = if (
+            settings.splitPairEnabled &&
+            settings.splitPairShortcutPosition != NavSplitPairShortcutPosition.LONG_PRESS_ONLY
+        ) {
+            buildSplitPairShortcutsStrip(
+                pairs = displaySplitPairs,
+                isVertical = false,
+                breadthPx = breadthPx,
+                iconDp = splitPairIconDp,
+                isLight = false,
+                haptic = settings.hapticEnabled,
+                allowDrag = false
+            )
+        } else null
+        val collapseView = if (settings.showCollapseButton) {
+            buildCollapseButton(
+                iconColor = secondaryIconColor,
+                useShadow = true,
+                allowDrag = false,
+                haptic = settings.hapticEnabled
+            )
+        } else null
+
+        fun addMiniDivider(target: LinearLayout) {
+            val divH = (settings.barThicknessDp - 10).coerceIn(12, 20)
+            target.addView(
+                View(this).apply { setBackgroundColor(dividerColor) },
+                LinearLayout.LayoutParams(dp(1), dp(divH)).apply {
+                    marginStart = dp(4)
+                    marginEnd = dp(4)
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+            )
+        }
+
+        val leftContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.BOTTOM or Gravity.START
+            clipChildren = false
+            clipToPadding = false
+            setPadding(0, 0, 0, 0)
+        }
+        val rightContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.BOTTOM or Gravity.END
+            clipChildren = false
+            clipToPadding = false
+            setPadding(0, 0, 0, 0)
+        }
+
+        if (settings.barAlignment == NavBarAlignment.LEFT_CORNER) {
+            if (settings.showAllAppsButton) {
+                leftContainer.addView(allAppsBtn, LinearLayout.LayoutParams(keySizePx, breadthPx))
+                addMiniDivider(leftContainer)
+            }
+            leftContainer.addView(navCluster)
+            if (splitPairShortcut != null &&
+                settings.splitPairShortcutPosition == NavSplitPairShortcutPosition.NEAR_NAV_KEYS
+            ) {
+                addMiniDivider(leftContainer)
+                leftContainer.addView(splitPairShortcut)
+            }
+
+            if (splitPairShortcut != null &&
+                settings.splitPairShortcutPosition == NavSplitPairShortcutPosition.NEAR_QUICK_APPS
+            ) {
+                rightContainer.addView(splitPairShortcut)
+                if (quickAppsStrip != null) addMiniDivider(rightContainer)
+            }
+            if (quickAppsStrip != null) {
+                rightContainer.addView(quickAppsStrip)
+            }
+        } else {
+            // RIGHT_CORNER
+            if (settings.showAllAppsButton) {
+                leftContainer.addView(allAppsBtn, LinearLayout.LayoutParams(keySizePx, breadthPx))
+                if (quickAppsStrip != null || splitPairShortcut != null) addMiniDivider(leftContainer)
+            }
+            if (quickAppsStrip != null) {
+                leftContainer.addView(quickAppsStrip)
+            }
+            if (splitPairShortcut != null &&
+                settings.splitPairShortcutPosition == NavSplitPairShortcutPosition.NEAR_QUICK_APPS
+            ) {
+                if (quickAppsStrip != null) addMiniDivider(leftContainer)
+                leftContainer.addView(splitPairShortcut)
+            }
+
+            if (splitPairShortcut != null &&
+                settings.splitPairShortcutPosition == NavSplitPairShortcutPosition.NEAR_NAV_KEYS
+            ) {
+                rightContainer.addView(splitPairShortcut)
+                addMiniDivider(rightContainer)
+            }
+            rightContainer.addView(navCluster)
+        }
+
+        if (collapseView != null) {
+            val cSize = dp((settings.barThicknessDp - 2).coerceIn(20, 28))
+            rightContainer.addView(
+                collapseView,
+                LinearLayout.LayoutParams(cSize, cSize).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    marginStart = dp(3)
+                }
+            )
+        }
+
+        return leftContainer to (if (rightContainer.childCount > 0) rightContainer else null)
     }
 
     private fun buildSplitPairShortcutsStrip(
@@ -1566,6 +1895,10 @@ class CarNavAccessibilityService : AccessibilityService() {
         }
     }
 
+    /**
+     * Frameless 50/50 overlapping dual app icon shortcut (no pill capsule, border, or divider)
+     * so split-screen pairs shrink cleanly down to 20dp flush along the bottom edge.
+     */
     private fun buildSingleSplitPairPill(
         pair: SplitAppPair,
         pairIndex: Int,
@@ -1582,65 +1915,105 @@ class CarNavAccessibilityService : AccessibilityService() {
         val iconB = runCatching { packageManager.getApplicationIcon(pkgB) }.getOrNull() ?: return null
 
         val accentViolet = Color.parseColor("#C084FC")
-        val normalFill = if (isLight) Color.argb(44, 124, 58, 237) else Color.argb(85, 17, 24, 39)
-        val normalStroke = withAlpha(accentViolet, 175)
-        val normalBg = GradientDrawable().apply {
+        val pressBg = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp(999).toFloat()
-            setColor(normalFill)
-            setStroke(dp(1), normalStroke)
-        }
-
-        val pill = LinearLayout(this).apply {
-            orientation = if (isVertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            background = normalBg
-            contentDescription = getString(R.string.nav_split_pair)
-            setPadding(dp(5), dp(3), dp(5), dp(3))
+            cornerRadius = dp(6).toFloat()
+            setColor(Color.TRANSPARENT)
         }
         val iconPx = dp(iconDp)
+        val overlapStep = (iconPx * 0.50f).roundToInt()
+        val totalW = if (isVertical) iconPx else iconPx + overlapStep
+        val totalH = if (isVertical) iconPx + overlapStep else iconPx
 
-        val ivA = buildCircularAppIconView(iconA, iconPx, isLight)
-        val ivB = buildCircularAppIconView(iconB, iconPx, isLight)
-        val sep = View(this).apply {
-            setBackgroundColor(withAlpha(accentViolet, 200))
+        val duoHolder = FrameLayout(this).apply {
+            background = pressBg
+            clipChildren = false
+            clipToPadding = false
+            contentDescription = getString(R.string.nav_split_pair)
         }
 
-        pill.addView(ivA, LinearLayout.LayoutParams(iconPx, iconPx))
-        pill.addView(
-            sep,
-            if (isVertical) LinearLayout.LayoutParams(dp(14), dp(1)).apply {
-                topMargin = dp(2); bottomMargin = dp(2)
-            } else LinearLayout.LayoutParams(dp(1), dp(14)).apply {
-                marginStart = dp(3); marginEnd = dp(3)
+        val ivA = buildOverlapSquareIconView(iconA, iconPx, hasFrontRim = false, isLight = isLight)
+        val ivB = buildOverlapSquareIconView(iconB, iconPx, hasFrontRim = true, isLight = isLight)
+
+        duoHolder.addView(
+            ivA,
+            FrameLayout.LayoutParams(iconPx, iconPx, Gravity.START or Gravity.CENTER_VERTICAL).apply {
+                if (isVertical) {
+                    gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                }
             }
         )
-        pill.addView(ivB, LinearLayout.LayoutParams(iconPx, iconPx))
+        duoHolder.addView(
+            ivB,
+            FrameLayout.LayoutParams(iconPx, iconPx, Gravity.START or Gravity.CENTER_VERTICAL).apply {
+                if (isVertical) {
+                    gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                    topMargin = overlapStep
+                } else {
+                    marginStart = overlapStep
+                }
+            }
+        )
 
-        pill.layoutParams = LinearLayout.LayoutParams(
-            if (isVertical) breadthPx else LinearLayout.LayoutParams.WRAP_CONTENT,
-            if (isVertical) LinearLayout.LayoutParams.WRAP_CONTENT else breadthPx
+        duoHolder.layoutParams = LinearLayout.LayoutParams(
+            if (isVertical) breadthPx else totalW,
+            if (isVertical) totalH else breadthPx
         )
 
         attachInteractiveTouch(
-            targetView = pill,
-            pressBg = normalBg,
-            highlightFillColor = withAlpha(accentViolet, 125),
-            highlightStrokeColor = withAlpha(accentViolet, 245),
-            restoreFillColor = normalFill,
-            restoreStrokeColor = normalStroke,
+            targetView = duoHolder,
+            pressBg = pressBg,
+            highlightFillColor = withAlpha(accentViolet, 90),
+            highlightStrokeColor = withAlpha(accentViolet, 210),
             allowDrag = allowDrag,
             haptic = haptic,
             onClick = { launchSplitPair(pairIndex) },
             onLongClick = { openHostSettingsApp() },
             onSwipeOutward = { tuckToSlimHandle() }
         )
-        return pill
+        return duoHolder
+    }
+
+    private fun buildOverlapSquareIconView(
+        drawable: Drawable,
+        sizePx: Int,
+        hasFrontRim: Boolean,
+        isLight: Boolean
+    ): FrameLayout {
+        val cornerPx = (sizePx * 0.24f).coerceAtLeast(dp(4).toFloat())
+        val rimColor = when {
+            hasFrontRim -> Color.argb(235, 0, 0, 0)
+            isLight -> Color.argb(80, 17, 24, 39)
+            else -> Color.argb(175, 0, 0, 0)
+        }
+        val frame = FrameLayout(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = cornerPx
+                setColor(Color.argb(40, 15, 23, 42))
+                setStroke(if (hasFrontRim) dp(1) else dp(1), rimColor)
+            }
+            if (hasFrontRim) {
+                elevation = dp(2).toFloat()
+            }
+        }
+        val innerPad = if (hasFrontRim) dp(1) else 0
+        val iv = ImageView(this).apply {
+            setImageDrawable(drawable)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            clipToOutline = true
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    outline.setRoundRect(0, 0, view.width, view.height, cornerPx)
+                }
+            }
+        }
+        val innerSize = (sizePx - innerPad * 2).coerceAtLeast(dp(12))
+        frame.addView(iv, FrameLayout.LayoutParams(innerSize, innerSize, Gravity.CENTER))
+        return frame
     }
 
     private fun buildClockWidget(
-        isVertical: Boolean,
-        appIconDp: Int,
         flipIntervalMs: Long,
         textColor: Int,
         haptic: Boolean,
@@ -1654,11 +2027,11 @@ class CarNavAccessibilityService : AccessibilityService() {
         }
         val wrapper = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = if (isVertical) Gravity.CENTER_HORIZONTAL else Gravity.END
+            gravity = Gravity.END
             clipChildren = false
             clipToPadding = false
             background = pressBg
-            if (isVertical) setPadding(dp(2), 0, dp(2), 0) else setPadding(dp(4), 0, dp(4), 0)
+            setPadding(dp(4), 0, dp(4), 0)
             contentDescription = getString(R.string.nav_clock)
         }
 
@@ -1678,7 +2051,7 @@ class CarNavAccessibilityService : AccessibilityService() {
             includeFontPadding = true
             maxLines = 1
             gravity = Gravity.CENTER
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isVertical) 9f else 11.5f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
         }
         val rightEmblem = FestiveEmblemView(this)
 
@@ -1703,18 +2076,17 @@ class CarNavAccessibilityService : AccessibilityService() {
             }
         )
 
-        // Tier 2: Extra-heavy Black 900 digital blinking clock sized to match the full height of adjacent circular app icons
+        // Tier 2: Permanently FIXED extra-heavy Black 900 digital blinking clock (never shrinks when nav bar is lowered)
         val clockBlackTypeface = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             Typeface.create(Typeface.create("sans-serif-black", Typeface.BOLD), 900, false)
         } else {
             Typeface.create("sans-serif-black", Typeface.BOLD)
         }
-        // In sans-serif-black, cap height ~0.72 * textSize -> scaling by ~1.12 matches adjacent app icon diameter closely
-        val targetClockSp = if (isVertical) 13f else (appIconDp * 1.12f).coerceIn(27f, 34f)
-        val targetDateSp = if (isVertical) 11.5f else targetClockSp
+        val targetClockSp = FIXED_CLOCK_SP
+        val targetDateSp = FIXED_CLOCK_SP
 
         val bottomRow = LinearLayout(this).apply {
-            orientation = if (isVertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             clipChildren = false
             clipToPadding = false
@@ -1754,36 +2126,26 @@ class CarNavAccessibilityService : AccessibilityService() {
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
-                if (isVertical) topMargin = dp(2) else marginStart = dp(2)
+                marginStart = dp(2)
             }
         )
 
-        if (!isVertical) {
-            wrapper.addView(
-                tierTopRow,
-                LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply {
-                    bottomMargin = 0
-                }
+        wrapper.addView(
+            tierTopRow,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = 0
+            }
+        )
+        wrapper.addView(
+            bottomRow,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
             )
-            wrapper.addView(
-                bottomRow,
-                LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                )
-            )
-        } else {
-            wrapper.addView(
-                bottomRow,
-                LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                )
-            )
-        }
+        )
 
         activeClockTimeView = timeText
         activeClockDateView = dateText
@@ -1844,7 +2206,14 @@ class CarNavAccessibilityService : AccessibilityService() {
                 openHostSettingsApp()
             },
             onLongClick = { speakCurrentTimeNow() },
-            onSwipeOutward = { tuckToSlimHandle() }
+            onSwipeOutward = null,
+            targetWindowProvider = { clockOverlayView },
+            targetParamsProvider = { clockLayoutParams },
+            onDragFinished = { fx, fy ->
+                serviceScope.launch {
+                    prefsStore.update { it.copy(clockFloatingX = fx, clockFloatingY = fy) }
+                }
+            }
         )
         return wrapper
     }
@@ -1899,11 +2268,7 @@ class CarNavAccessibilityService : AccessibilityService() {
         lastDisplayedMinuteBucket = nowMs / 60_000L
 
         updateClockTimeColonOnly(nowMs)
-        dateView.text = if (currentSettings.isVerticalBar()) {
-            ClockCyclePolicy.formatCompactDate(nowMs, tz)
-        } else {
-            ClockCyclePolicy.formatWeekdayDate(nowMs, isEnglish, tz)
-        }
+        dateView.text = ClockCyclePolicy.formatWeekdayDate(nowMs, isEnglish, tz)
         val dayCategory = ClockCyclePolicy.weekdayColorCategory(nowMs, tz)
         dateView.setTextColor(ClockCyclePolicy.weekdayColorHex(dayCategory))
 
@@ -1912,11 +2277,6 @@ class CarNavAccessibilityService : AccessibilityService() {
         val leftEmblem = activeLeftEmblemView ?: return
         val rightEmblem = activeRightEmblemView ?: return
         val bottomRow = activeClockBottomRow ?: return
-
-        if (currentSettings.isVerticalBar()) {
-            tierTop.visibility = View.GONE
-            return
-        }
 
         val holiday = HolidayCalendarPolicy.todayHoliday(nowMs)
         val state = ClockCyclePolicy.resolveTopBanner(
@@ -2299,7 +2659,10 @@ class CarNavAccessibilityService : AccessibilityService() {
         onClick: () -> Unit,
         onLongClick: () -> Unit,
         onSwipeInward: (() -> Unit)? = null,
-        onSwipeOutward: (() -> Unit)? = null
+        onSwipeOutward: (() -> Unit)? = null,
+        targetWindowProvider: (() -> View?)? = null,
+        targetParamsProvider: (() -> WindowManager.LayoutParams?)? = null,
+        onDragFinished: ((Int, Int) -> Unit)? = null
     ) {
         val touchSlop = ViewConfiguration.get(this).scaledTouchSlop
         val swipeThreshold = dp(24).toFloat()
@@ -2337,8 +2700,9 @@ class CarNavAccessibilityService : AccessibilityService() {
                     v.removeCallbacks(clearHighlight)
                     downRawX = event.rawX
                     downRawY = event.rawY
-                    startWinX = layoutParams?.x ?: currentSettings.floatingX
-                    startWinY = layoutParams?.y ?: currentSettings.floatingY
+                    val activeParams = targetParamsProvider?.invoke() ?: layoutParams
+                    startWinX = activeParams?.x ?: currentSettings.floatingX
+                    startWinY = activeParams?.y ?: currentSettings.floatingY
                     dragging = false
                     swiped = false
                     longPressed = false
@@ -2376,8 +2740,8 @@ class CarNavAccessibilityService : AccessibilityService() {
                         }
                     }
                     if (dragging && allowDrag) {
-                        val lp = layoutParams
-                        val root = overlayView
+                        val lp = targetParamsProvider?.invoke() ?: layoutParams
+                        val root = targetWindowProvider?.invoke() ?: overlayView
                         if (lp != null && root != null) {
                             lp.x = (startWinX + dx.roundToInt()).coerceAtLeast(0)
                             lp.y = (startWinY + dy.roundToInt()).coerceAtLeast(0)
@@ -2397,10 +2761,15 @@ class CarNavAccessibilityService : AccessibilityService() {
                         .start()
                     v.postDelayed(clearHighlight, 150L)
                     if (dragging && allowDrag) {
-                        val finalX = layoutParams?.x ?: currentSettings.floatingX
-                        val finalY = layoutParams?.y ?: currentSettings.floatingY
-                        serviceScope.launch {
-                            prefsStore.update { it.copy(floatingX = finalX, floatingY = finalY) }
+                        val activeParams = targetParamsProvider?.invoke() ?: layoutParams
+                        val finalX = activeParams?.x ?: currentSettings.floatingX
+                        val finalY = activeParams?.y ?: currentSettings.floatingY
+                        if (onDragFinished != null) {
+                            onDragFinished(finalX, finalY)
+                        } else {
+                            serviceScope.launch {
+                                prefsStore.update { it.copy(floatingX = finalX, floatingY = finalY) }
+                            }
                         }
                     } else if (!longPressed && !swiped) {
                         if (haptic) v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -2833,6 +3202,8 @@ class CarNavAccessibilityService : AccessibilityService() {
 
     companion object {
         private const val NOVA_LAUNCHER_PKG = "com.teslacoilsw.launcher"
+        // Fixed permanent clock typography (matching user-approved v16 look, never shrunk by nav bar slider)
+        private const val FIXED_CLOCK_SP = 30f
     }
 
     private data class ServiceSnapshot(

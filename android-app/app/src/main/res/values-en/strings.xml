@@ -245,5 +245,13 @@
     <string name="tz_smart_vn">Smart Auto (VN)</string>
     <string name="tz_gmt7">Lock GMT+7</string>
     <string name="tz_system">Head unit</string>
+    <string name="label_clock_position">Fixed clock HUD position</string>
+    <string name="hint_clock_position">Clock typography stays permanently fixed even when you slim the bottom bar down to 22 dp. Choose “Floating” to drag it anywhere.</string>
+    <string name="clock_pos_bottom_right">Bottom Right</string>
+    <string name="clock_pos_bottom_left">Bottom Left</string>
+    <string name="clock_pos_top_right">Top Right</string>
+    <string name="clock_pos_top_center">Top Center</string>
+    <string name="clock_pos_top_left">Top Left</string>
+    <string name="clock_pos_floating">Floating</string>
     <string name="update_check_failed">Check failed (%1$s) — Retry</string>
 </resources>

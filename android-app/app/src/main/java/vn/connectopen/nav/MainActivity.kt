@@ -131,6 +131,7 @@ class MainActivity : ComponentActivity() {
                     onToggleAllApps = { viewModel.setShowAllAppsButton(it) },
                     onSelectAllAppsBehavior = { viewModel.setAllAppsBehavior(it) },
                     onToggleClock = { viewModel.setShowClock(it) },
+                    onSelectClockPosition = { viewModel.setClockPosition(it) },
                     onToggle24HourFormat = { viewModel.setUse24HourFormat(it) },
                     onToggleAutoSyncClock = { viewModel.setAutoSyncClock(it) },
                     onSelectClockTimeZoneMode = { viewModel.setClockTimeZoneMode(it) },

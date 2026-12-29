@@ -33,6 +33,9 @@ object NavBackupCodec {
             put("showAllAppsButton", s.showAllAppsButton)
             put("allAppsBehavior", s.allAppsBehavior.name)
             put("showClock", s.showClock)
+            put("clockPosition", s.clockPosition.name)
+            put("clockFloatingX", s.clockFloatingX)
+            put("clockFloatingY", s.clockFloatingY)
             put("use24HourFormat", s.use24HourFormat)
             put("autoSyncClock", s.autoSyncClock)
             put("clockTimeZoneMode", s.clockTimeZoneMode.name)
@@ -110,6 +113,9 @@ object NavBackupCodec {
                 showAllAppsButton = sObj.optBoolean("showAllAppsButton", defaults.showAllAppsButton),
                 allAppsBehavior = enumOrDefault(sObj.optString("allAppsBehavior"), defaults.allAppsBehavior),
                 showClock = sObj.optBoolean("showClock", defaults.showClock),
+                clockPosition = enumOrDefault(sObj.optString("clockPosition"), defaults.clockPosition),
+                clockFloatingX = sObj.optInt("clockFloatingX", defaults.clockFloatingX),
+                clockFloatingY = sObj.optInt("clockFloatingY", defaults.clockFloatingY),
                 use24HourFormat = sObj.optBoolean("use24HourFormat", defaults.use24HourFormat),
                 autoSyncClock = sObj.optBoolean("autoSyncClock", defaults.autoSyncClock),
                 clockTimeZoneMode = enumOrDefault(sObj.optString("clockTimeZoneMode"), defaults.clockTimeZoneMode),

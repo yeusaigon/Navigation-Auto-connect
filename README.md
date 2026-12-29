@@ -2,7 +2,15 @@
 
 Thanh điều hướng buồng lái trong suốt `0%` dành cho **đầu màn hình Android trên xe hơi**, thuộc hệ sinh thái **Connect Open** (`Phan Minh Trí`).
 
-## Tính năng nổi bật (`v16` — Build 16)
+## Tính năng nổi bật (`v17` — Build 17)
+- **Thanh đáy siêu mỏng sát mép `22dp` & Xuyên chạm 100% vùng giữa:**
+  - Hạ giới hạn tối thiểu xuống `22dp` (icon `14dp`, khoảng cách `4dp`), bỏ hoàn toàn lớp đệm `y = 2dp` / `paddingBottom = 3dp` và bỏ mức sàn ẩn `58dp` từng chặn nút **`Bắt đầu`** của Google Maps.
+  - Ở chế độ `TRANSPARENT` cạnh dưới (`FULL_STRIP`), tự tách thành **2 cụm `WRAP_CONTENT` sát góc trái & phải** để toàn bộ vùng giữa (**`Thêm điểm dừng`, `Chia sẻ`, `Lưu`…**) hoàn toàn không có lớp phủ chặn chạm.
+- **Cặp app chia đôi xếp chồng `50/50` không khung:**
+  - Bỏ hoàn toàn viền viên thuốc tím, padding thừa và vạch chia dọc — hiển thị **2 icon bo nhẹ xếp chồng `50/50`** gọn sát mép đáy (`20dp` ở thanh `22dp`).
+- **Đồng hồ cố định độc lập (`ClockPosition`):**
+  - Tách đồng hồ + tên đường/ngày lễ thành **cửa sổ `WRAP_CONTENT` riêng**, khóa cứng cỡ chữ **`30sp` Black 900** (không bị thu nhỏ khi kéo thanh đáy xuống `22dp`).
+  - Hỗ trợ **6 vị trí độc lập** trong **Cài đặt > Đồng hồ & Đường đi**: `Trên trái`, `Trên giữa`, `Trên phải`, `Dưới trái`, `Dưới phải`, và **`Tự do`** (kéo thả đặt bất kỳ đâu trên đầu xe, tự lưu tọa độ trong DataStore & bản sao lưu `.json`).
 - **Đồng hồ cao ngang mép ứng dụng, không cắt viền & Định vị đa phần cứng (`GPS + Fused + Wi-Fi/Cell + Passive`):**
   - Tự tính khoảng đệm trong `SubtitleTextView` + `clipChildren = false` + nới khoảng thoáng cửa sổ trong suốt `0%`, nâng cỡ chữ đồng hồ ngang bằng đường kính icon ứng dụng bên cạnh (`27–34sp`, `900 Black`) không cắt viền hay dấu tiếng Việt.
   - Hợp nhất tất cả nguồn định vị (`FUSED_PROVIDER` Android 12+, `GPS_PROVIDER`, `NETWORK_PROVIDER` Wi-Fi/Cell và `PASSIVE_PROVIDER` mượn tín hiệu từ Maps/Vietmap), chặn nhảy tọa độ kém chính xác và lọc bỏ mã lô đất (`DN6`, `A12`…) từ Geocoder.

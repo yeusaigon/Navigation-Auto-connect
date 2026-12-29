@@ -8,6 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import vn.connectopen.nav.data.AccurateClockSync
 import vn.connectopen.nav.data.ClockCyclePolicy
+import vn.connectopen.nav.data.ClockPosition
 import vn.connectopen.nav.data.ClockTimeZoneMode
 import vn.connectopen.nav.data.DrivingFatiguePolicy
 import vn.connectopen.nav.data.GitHubUpdateChecker
@@ -618,6 +619,47 @@ class NavSettingsTest {
                 isRoadFromFeatureName = false
             )
         )
+    }
+
+    @Test
+    fun `v17 allows ultra-slim 22dp bar and persists independent ClockPosition in backup`() {
+        assertEquals(22, NavSettings.MIN_THICKNESS_DP)
+        assertEquals(14, NavSettings.MIN_ICON_SIZE_DP)
+        assertEquals(4, NavSettings.MIN_SPACING_DP)
+        assertEquals(6, ClockPosition.entries.size)
+
+        val slim = NavSettings(
+            barThicknessDp = 22,
+            iconSizeDp = 14,
+            buttonSpacingDp = 4,
+            clockPosition = ClockPosition.TOP_CENTER,
+            clockFloatingX = 180,
+            clockFloatingY = 28
+        ).normalized()
+        assertEquals(22, slim.barThicknessDp)
+        assertEquals(14, slim.iconSizeDp)
+        assertEquals(4, slim.buttonSpacingDp)
+        assertEquals(ClockPosition.TOP_CENTER, slim.clockPosition)
+
+        val json = NavBackupCodec.exportToJson(
+            NavBackupBundle(
+                settings = slim,
+                pinnedApps = emptyList(),
+                pinnedCustomized = false,
+                splitPairs = emptyList(),
+                splitPairsCustomized = false,
+                autoHideApps = emptyList()
+            )
+        )
+        val restored = NavBackupCodec.importFromJson(json)
+        assertEquals(ClockPosition.TOP_CENTER, restored?.settings?.clockPosition)
+        assertEquals(180, restored?.settings?.clockFloatingX)
+        assertEquals(28, restored?.settings?.clockFloatingY)
+
+        // Legacy backup JSON without clockPosition defaults safely to BOTTOM_RIGHT
+        val legacyJson = """{"app":"vn.connectopen.nav","settings":{"showClock":true}}"""
+        val legacyRestored = NavBackupCodec.importFromJson(legacyJson)
+        assertEquals(ClockPosition.BOTTOM_RIGHT, legacyRestored?.settings?.clockPosition)
     }
 
     @Test

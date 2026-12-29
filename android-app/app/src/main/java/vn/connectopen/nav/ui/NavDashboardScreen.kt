@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -95,6 +96,7 @@ import vn.connectopen.nav.R
 import vn.connectopen.nav.data.AccurateClockSync
 import vn.connectopen.nav.data.AppReleaseUpdate
 import vn.connectopen.nav.data.ClockCyclePolicy
+import vn.connectopen.nav.data.ClockPosition
 import vn.connectopen.nav.data.ClockTimeZoneMode
 import vn.connectopen.nav.data.HolidayCalendarPolicy
 import vn.connectopen.nav.data.NavAction
@@ -149,6 +151,7 @@ fun NavDashboardScreen(
     onToggleAllApps: (Boolean) -> Unit,
     onSelectAllAppsBehavior: (NavAllAppsBehavior) -> Unit,
     onToggleClock: (Boolean) -> Unit,
+    onSelectClockPosition: (ClockPosition) -> Unit,
     onToggle24HourFormat: (Boolean) -> Unit,
     onToggleAutoSyncClock: (Boolean) -> Unit,
     onSelectClockTimeZoneMode: (ClockTimeZoneMode) -> Unit,
@@ -361,6 +364,7 @@ fun NavDashboardScreen(
                         onToggleAutoLaunchBoot = onToggleAutoLaunchBoot,
                         onBootLaunchDelayChange = onBootLaunchDelayChange,
                         onToggleClock = onToggleClock,
+                        onSelectClockPosition = onSelectClockPosition,
                         onToggle24HourFormat = onToggle24HourFormat,
                         onToggleAutoSyncClock = onToggleAutoSyncClock,
                         onSelectClockTimeZoneMode = onSelectClockTimeZoneMode,
@@ -463,6 +467,7 @@ fun NavDashboardScreen(
                 onToggleAutoLaunchBoot = onToggleAutoLaunchBoot,
                 onBootLaunchDelayChange = onBootLaunchDelayChange,
                 onToggleClock = onToggleClock,
+                onSelectClockPosition = onSelectClockPosition,
                 onToggle24HourFormat = onToggle24HourFormat,
                 onToggleAutoSyncClock = onToggleAutoSyncClock,
                 onSelectClockTimeZoneMode = onSelectClockTimeZoneMode,
@@ -760,6 +765,7 @@ private fun ActiveTabDetailPane(
     onToggleAutoLaunchBoot: (Boolean) -> Unit,
     onBootLaunchDelayChange: (Int) -> Unit,
     onToggleClock: (Boolean) -> Unit,
+    onSelectClockPosition: (ClockPosition) -> Unit,
     onToggle24HourFormat: (Boolean) -> Unit,
     onToggleAutoSyncClock: (Boolean) -> Unit,
     onSelectClockTimeZoneMode: (ClockTimeZoneMode) -> Unit,
@@ -827,6 +833,7 @@ private fun ActiveTabDetailPane(
         AppleSettingsTab.CLOCK_ROAD -> ClockRoadTabContent(
             state = state,
             onToggleClock = onToggleClock,
+            onSelectClockPosition = onSelectClockPosition,
             onToggle24HourFormat = onToggle24HourFormat,
             onToggleAutoSyncClock = onToggleAutoSyncClock,
             onSelectClockTimeZoneMode = onSelectClockTimeZoneMode,
@@ -1268,6 +1275,7 @@ private fun ButtonsAndAppsTabContent(
 private fun ClockRoadTabContent(
     state: NavDashboardUiState,
     onToggleClock: (Boolean) -> Unit,
+    onSelectClockPosition: (ClockPosition) -> Unit,
     onToggle24HourFormat: (Boolean) -> Unit,
     onToggleAutoSyncClock: (Boolean) -> Unit,
     onSelectClockTimeZoneMode: (ClockTimeZoneMode) -> Unit,
@@ -1294,6 +1302,46 @@ private fun ClockRoadTabContent(
                     onCheckedChange = onToggleClock
                 )
                 if (settings.showClock) {
+                    AppleRowDivider()
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.label_clock_position),
+                            color = palette.textPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        AppleSegmentedControl(
+                            options = listOf(
+                                ClockPosition.TOP_LEFT to stringResource(R.string.clock_pos_top_left),
+                                ClockPosition.TOP_CENTER to stringResource(R.string.clock_pos_top_center),
+                                ClockPosition.TOP_RIGHT to stringResource(R.string.clock_pos_top_right)
+                            ),
+                            selected = settings.clockPosition,
+                            onSelect = onSelectClockPosition,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        AppleSegmentedControl(
+                            options = listOf(
+                                ClockPosition.BOTTOM_LEFT to stringResource(R.string.clock_pos_bottom_left),
+                                ClockPosition.BOTTOM_RIGHT to stringResource(R.string.clock_pos_bottom_right),
+                                ClockPosition.FLOATING to stringResource(R.string.clock_pos_floating)
+                            ),
+                            selected = settings.clockPosition,
+                            onSelect = onSelectClockPosition,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Text(
+                            text = stringResource(R.string.hint_clock_position),
+                            color = palette.textSecondary,
+                            fontSize = 11.5.sp,
+                            lineHeight = 15.sp
+                        )
+                    }
                     AppleRowDivider()
                     AppleSegmentedRow(
                         title = stringResource(R.string.label_clock_format),
@@ -1968,11 +2016,115 @@ private fun LivePreviewCard(
                     installedApps = state.installedApps,
                     pinnedPackages = state.effectivePinnedPackages,
                     splitPairs = state.effectiveSplitPairs,
-                    timeAnchor = state.accurateTimeAnchor,
-                    roadLabel = state.roadLabel,
                     onTestAction = onTestAction
                 )
             }
+
+            if (settings.showClock) {
+                val clockAlign = when (settings.clockPosition) {
+                    ClockPosition.TOP_LEFT -> Alignment.TopStart
+                    ClockPosition.TOP_CENTER -> Alignment.TopCenter
+                    ClockPosition.TOP_RIGHT -> Alignment.TopEnd
+                    ClockPosition.BOTTOM_LEFT -> Alignment.BottomStart
+                    ClockPosition.BOTTOM_RIGHT -> Alignment.BottomEnd
+                    ClockPosition.FLOATING -> Alignment.TopCenter
+                }
+                Box(
+                    modifier = Modifier
+                        .align(clockAlign)
+                        .padding(
+                            horizontal = 6.dp,
+                            vertical = if (settings.clockPosition == ClockPosition.TOP_RIGHT) 10.dp else 2.dp
+                        )
+                ) {
+                    PreviewFixedClockBlock(
+                        settings = settings,
+                        timeAnchor = state.accurateTimeAnchor,
+                        roadLabel = state.roadLabel
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PreviewFixedClockBlock(
+    settings: NavSettings,
+    timeAnchor: TimeAnchor?,
+    roadLabel: String?
+) {
+    var colonTick by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(500L)
+            colonTick = !colonTick
+        }
+    }
+    val nowMs = remember(colonTick, timeAnchor, settings.autoSyncClock) {
+        if (settings.autoSyncClock) {
+            AccurateClockSync.resolveNowMs(timeAnchor, SystemClock.elapsedRealtime(), System.currentTimeMillis())
+        } else {
+            System.currentTimeMillis()
+        }
+    }
+    val tz = ClockCyclePolicy.resolveTimeZone(settings.clockTimeZoneMode)
+    val isEnglish = Locale.getDefault().language == "en"
+    val rawTimeStr = ClockCyclePolicy.formatDigitalTime(nowMs, settings.use24HourFormat, tz)
+    val timeStr = if (colonTick) rawTimeStr else rawTimeStr.replace(':', ' ')
+    val dateStr = ClockCyclePolicy.formatWeekdayDate(nowMs, isEnglish, tz)
+    val dayColor = Color(
+        ClockCyclePolicy.weekdayColorHex(
+            ClockCyclePolicy.weekdayColorCategory(nowMs, tz)
+        )
+    )
+    val topState = ClockCyclePolicy.resolveTopBanner(
+        mode = settings.topBannerMode,
+        roadName = roadLabel ?: if (settings.topBannerMode != TopBannerMode.OFF && settings.topBannerMode != TopBannerMode.HOLIDAY_ONLY) "PHAN VĂN HỚN · HỒ CHÍ MINH" else null,
+        holiday = HolidayCalendarPolicy.todayHoliday(nowMs),
+        preferHolidayPhase = false,
+        roadRecentlyChanged = true,
+        isEnglish = isEnglish
+    )
+    val subtitleStyle = TextStyle(
+        shadow = Shadow(
+            color = Color(0xEB000000),
+            offset = Offset(0f, 1.5f),
+            blurRadius = 3f
+        )
+    )
+    Column(horizontalAlignment = Alignment.End) {
+        if (topState.type != TopBannerSlotType.NONE) {
+            Text(
+                text = topState.text,
+                color = Color.White,
+                fontSize = 8.sp,
+                fontWeight = FontWeight.Black,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = subtitleStyle
+            )
+        }
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = timeStr,
+                color = Color(0xFFF8FAFC),
+                fontSize = 15.5.sp,
+                fontWeight = FontWeight.Black,
+                fontFamily = FontFamily.SansSerif,
+                style = subtitleStyle.copy(fontFeatureSettings = "tnum")
+            )
+            Text(
+                text = dateStr,
+                color = dayColor,
+                fontSize = 15.5.sp,
+                fontWeight = FontWeight.Black,
+                fontFamily = FontFamily.SansSerif,
+                style = subtitleStyle.copy(fontFeatureSettings = "tnum")
+            )
         }
     }
 }
@@ -1983,8 +2135,6 @@ private fun PreviewNavBar(
     installedApps: List<InstalledAppItem>,
     pinnedPackages: List<String>,
     splitPairs: List<SplitAppPair>,
-    timeAnchor: TimeAnchor?,
-    roadLabel: String?,
     onTestAction: (NavAction) -> Unit
 ) {
     val isTransparent = settings.isFullyTransparentBar()
@@ -1999,8 +2149,8 @@ private fun PreviewNavBar(
     val dividerColor = if (isLight && !isTransparent) Color(0xFF111827).copy(alpha = 0.18f) else Color.White.copy(alpha = 0.25f)
     val isVertical = settings.isVerticalBar()
     val isFullStrip = settings.barStyle == NavBarStyle.FULL_STRIP && settings.dockEdge != NavDockEdge.FLOATING
-    val thickness = (settings.barThicknessDp * 0.78f).roundToInt().coerceIn(32, 54).dp
-    val iconSize = (settings.iconSizeDp * 0.75f).roundToInt().coerceIn(14, 22).dp
+    val thickness = (settings.barThicknessDp * 0.78f).roundToInt().coerceIn(20, 54).dp
+    val iconSize = (settings.iconSizeDp * 0.75f).roundToInt().coerceIn(12, 22).dp
     val primaryActions = settings.orderedPrimaryActions()
     val previewQuickApps = remember(installedApps, pinnedPackages, settings.recentAppsCount) {
         val map = installedApps.associateBy { it.packageName }
@@ -2161,86 +2311,8 @@ private fun PreviewNavBar(
                     }
                 }
 
-                if (settings.showClock) {
-                    Box(
-                        modifier = Modifier
-                            .padding(horizontal = 5.dp, vertical = 5.dp)
-                            .size(width = 1.dp, height = 14.dp)
-                            .background(dividerColor)
-                    )
-                    var colonTick by remember { mutableStateOf(true) }
-                    LaunchedEffect(Unit) {
-                        while (true) {
-                            delay(500L)
-                            colonTick = !colonTick
-                        }
-                    }
-                    val nowMs = remember(colonTick, timeAnchor, settings.autoSyncClock) {
-                        if (settings.autoSyncClock) {
-                            AccurateClockSync.resolveNowMs(timeAnchor, SystemClock.elapsedRealtime(), System.currentTimeMillis())
-                        } else {
-                            System.currentTimeMillis()
-                        }
-                    }
-                    val tz = ClockCyclePolicy.resolveTimeZone(settings.clockTimeZoneMode)
-                    val isEnglish = Locale.getDefault().language == "en"
-                    val rawTimeStr = ClockCyclePolicy.formatDigitalTime(nowMs, settings.use24HourFormat, tz)
-                    val timeStr = if (colonTick) rawTimeStr else rawTimeStr.replace(':', ' ')
-                    val dateStr = ClockCyclePolicy.formatWeekdayDate(nowMs, isEnglish, tz)
-                    val dayColor = Color(
-                        ClockCyclePolicy.weekdayColorHex(
-                            ClockCyclePolicy.weekdayColorCategory(nowMs, tz)
-                        )
-                    )
-                    val topState = ClockCyclePolicy.resolveTopBanner(
-                        mode = settings.topBannerMode,
-                        roadName = roadLabel ?: if (settings.topBannerMode != TopBannerMode.OFF && settings.topBannerMode != TopBannerMode.HOLIDAY_ONLY) "PHẠM VĂN ĐỒNG · THỦ ĐỨC" else null,
-                        holiday = HolidayCalendarPolicy.todayHoliday(nowMs),
-                        preferHolidayPhase = false,
-                        roadRecentlyChanged = true,
-                        isEnglish = isEnglish
-                    )
-                    val subtitleStyle = TextStyle(
-                        shadow = Shadow(
-                            color = Color(0xEB000000),
-                            offset = Offset(0f, 1.5f),
-                            blurRadius = 3f
-                        )
-                    )
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        if (topState.type != TopBannerSlotType.NONE) {
-                            Text(
-                                text = topState.text,
-                                color = Color.White,
-                                fontSize = 8.sp,
-                                fontWeight = FontWeight.Black,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                style = subtitleStyle
-                            )
-                        }
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = timeStr,
-                                color = monoColor,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Black,
-                                fontFamily = FontFamily.SansSerif,
-                                style = subtitleStyle.copy(fontFeatureSettings = "tnum")
-                            )
-                            Text(
-                                text = dateStr,
-                                color = dayColor,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Black,
-                                fontFamily = FontFamily.SansSerif,
-                                style = subtitleStyle.copy(fontFeatureSettings = "tnum")
-                            )
-                        }
-                    }
+                if (settings.showClock && settings.clockPosition == ClockPosition.BOTTOM_RIGHT) {
+                    Spacer(Modifier.width(128.dp))
                 }
             }
         }
@@ -2262,41 +2334,43 @@ private fun PreviewSplitPairsStrip(pairs: List<Pair<InstalledAppItem?, Installed
 
 @Composable
 private fun PreviewSplitPairBadge(pair: Pair<InstalledAppItem?, InstalledAppItem?>) {
-    Surface(
-        shape = CircleShape,
-        color = Color(0x66111827),
-        border = BorderStroke(1.dp, Color(0xFFC084FC).copy(alpha = 0.78f))
+    // Frameless 50/50 overlapping dual app icons matching CarNavAccessibilityService
+    val iconSize = 15.dp
+    val step = 8.dp
+    Box(
+        modifier = Modifier.size(width = iconSize + step, height = iconSize),
+        contentAlignment = Alignment.CenterStart
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(3.dp)
-        ) {
-            PreviewSplitMiniIcon(app = pair.first, fallbackColor = Color(0xFF16A34A))
-            Box(
-                modifier = Modifier
-                    .size(width = 1.dp, height = 10.dp)
-                    .background(Color(0xFFC084FC).copy(alpha = 0.85f))
-            )
-            PreviewSplitMiniIcon(app = pair.second, fallbackColor = Color(0xFFEA580C))
+        PreviewSplitMiniIcon(app = pair.first, fallbackColor = Color(0xFF16A34A), size = iconSize, frontRim = false)
+        Box(modifier = Modifier.offset(x = step)) {
+            PreviewSplitMiniIcon(app = pair.second, fallbackColor = Color(0xFFEA580C), size = iconSize, frontRim = true)
         }
     }
 }
 
 @Composable
-private fun PreviewSplitMiniIcon(app: InstalledAppItem?, fallbackColor: Color) {
-    if (app != null) {
-        val bmp = remember(app.packageName) {
-            app.icon.toBitmap(width = 40, height = 40).asImageBitmap()
+private fun PreviewSplitMiniIcon(
+    app: InstalledAppItem?,
+    fallbackColor: Color,
+    size: Dp = 15.dp,
+    frontRim: Boolean = false
+) {
+    val shape = RoundedCornerShape(4.dp)
+    val border = if (frontRim) BorderStroke(1.dp, Color(0xEB000000)) else BorderStroke(0.5.dp, Color(0x99000000))
+    Surface(shape = shape, border = border, color = Color.Transparent, modifier = Modifier.size(size)) {
+        if (app != null) {
+            val bmp = remember(app.packageName) {
+                app.icon.toBitmap(width = 40, height = 40).asImageBitmap()
+            }
+            Image(
+                bitmap = bmp,
+                contentDescription = app.label,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().clip(shape)
+            )
+        } else {
+            Box(modifier = Modifier.fillMaxSize().background(fallbackColor))
         }
-        Image(
-            bitmap = bmp,
-            contentDescription = app.label,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.size(13.dp).clip(CircleShape)
-        )
-    } else {
-        Box(modifier = Modifier.size(12.dp).clip(CircleShape).background(fallbackColor))
     }
 }
 

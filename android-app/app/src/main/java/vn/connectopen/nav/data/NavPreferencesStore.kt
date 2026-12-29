@@ -27,6 +27,9 @@ class NavPreferencesStore(private val context: Context) {
         val SHOW_ALL_APPS = booleanPreferencesKey("show_all_apps")
         val ALL_APPS_BEHAVIOR = stringPreferencesKey("all_apps_behavior")
         val SHOW_CLOCK = booleanPreferencesKey("show_clock")
+        val CLOCK_POSITION = stringPreferencesKey("clock_position")
+        val CLOCK_FLOATING_X = intPreferencesKey("clock_floating_x")
+        val CLOCK_FLOATING_Y = intPreferencesKey("clock_floating_y")
         val USE_24H_FORMAT = booleanPreferencesKey("use_24h_format")
         val AUTO_SYNC_CLOCK = booleanPreferencesKey("auto_sync_clock")
         val CLOCK_TZ_MODE = stringPreferencesKey("clock_tz_mode")
@@ -250,6 +253,9 @@ class NavPreferencesStore(private val context: Context) {
         prefs[Keys.SHOW_ALL_APPS] = next.showAllAppsButton
         prefs[Keys.ALL_APPS_BEHAVIOR] = next.allAppsBehavior.name
         prefs[Keys.SHOW_CLOCK] = next.showClock
+        prefs[Keys.CLOCK_POSITION] = next.clockPosition.name
+        prefs[Keys.CLOCK_FLOATING_X] = next.clockFloatingX
+        prefs[Keys.CLOCK_FLOATING_Y] = next.clockFloatingY
         prefs[Keys.USE_24H_FORMAT] = next.use24HourFormat
         prefs[Keys.AUTO_SYNC_CLOCK] = next.autoSyncClock
         prefs[Keys.CLOCK_TZ_MODE] = next.clockTimeZoneMode.name
@@ -298,6 +304,9 @@ class NavPreferencesStore(private val context: Context) {
         showAllAppsButton = prefs[Keys.SHOW_ALL_APPS] ?: true,
         allAppsBehavior = enumOrDefault(prefs[Keys.ALL_APPS_BEHAVIOR], NavAllAppsBehavior.DEFAULT_LAUNCHER_FIRST),
         showClock = prefs[Keys.SHOW_CLOCK] ?: true,
+        clockPosition = enumOrDefault(prefs[Keys.CLOCK_POSITION], ClockPosition.BOTTOM_RIGHT),
+        clockFloatingX = prefs[Keys.CLOCK_FLOATING_X] ?: 60,
+        clockFloatingY = prefs[Keys.CLOCK_FLOATING_Y] ?: 24,
         use24HourFormat = prefs[Keys.USE_24H_FORMAT] ?: true,
         autoSyncClock = prefs[Keys.AUTO_SYNC_CLOCK] ?: true,
         clockTimeZoneMode = enumOrDefault(prefs[Keys.CLOCK_TZ_MODE], ClockTimeZoneMode.SMART_VIETNAM_AUTO),
