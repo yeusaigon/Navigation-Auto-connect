@@ -426,6 +426,7 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
     fun setHalfHourVoiceChime(enabled: Boolean) = update { it.copy(halfHourVoiceChime = enabled) }
     fun setIconPack(pack: NavIconPack) = update { it.copy(iconPack = pack) }
     fun setColoredIcons(colored: Boolean) = update { it.copy(coloredIcons = colored) }
+    fun setDockBounceEnabled(enabled: Boolean) = update { it.copy(dockBounceEnabled = enabled) }
     fun setQuickAppsMode(mode: NavQuickAppsMode) = update {
         val count = if (it.recentAppsCount == 0) 4 else it.recentAppsCount
         it.copy(quickAppsMode = mode, recentAppsCount = count)

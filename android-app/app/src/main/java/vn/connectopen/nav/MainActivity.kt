@@ -154,6 +154,7 @@ class MainActivity : ComponentActivity() {
                     onTestFatigueReminder = { viewModel.testFatigueReminder() },
                     onSelectIconPack = { viewModel.setIconPack(it) },
                     onToggleColoredIcons = { viewModel.setColoredIcons(it) },
+                    onToggleDockBounce = { viewModel.setDockBounceEnabled(it) },
                     onSelectQuickAppsMode = { viewModel.setQuickAppsMode(it) },
                     onSelectRecentCount = { viewModel.setRecentAppsCount(it) },
                     onPickPinnedApp = { slotIndex, pkg -> viewModel.setPinnedSlotApp(slotIndex, pkg) },

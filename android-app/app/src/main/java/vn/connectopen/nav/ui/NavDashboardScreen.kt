@@ -1,6 +1,10 @@
 package vn.connectopen.nav.ui
 
 import android.os.SystemClock
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -64,6 +68,7 @@ import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -167,6 +172,7 @@ fun NavDashboardScreen(
     onTestFatigueReminder: () -> Unit,
     onSelectIconPack: (NavIconPack) -> Unit,
     onToggleColoredIcons: (Boolean) -> Unit,
+    onToggleDockBounce: (Boolean) -> Unit,
     onSelectQuickAppsMode: (NavQuickAppsMode) -> Unit,
     onSelectRecentCount: (Int) -> Unit,
     onPickPinnedApp: (Int, String) -> Unit,
@@ -348,6 +354,7 @@ fun NavDashboardScreen(
                         onSelectAllAppsBehavior = onSelectAllAppsBehavior,
                         onSelectIconPack = onSelectIconPack,
                         onToggleColoredIcons = onToggleColoredIcons,
+                        onToggleDockBounce = onToggleDockBounce,
                         onSelectQuickAppsMode = onSelectQuickAppsMode,
                         onSelectRecentCount = onSelectRecentCount,
                         onOpenSlotPicker = { pickerSlotIndex = it },
@@ -451,6 +458,7 @@ fun NavDashboardScreen(
                 onSelectAllAppsBehavior = onSelectAllAppsBehavior,
                 onSelectIconPack = onSelectIconPack,
                 onToggleColoredIcons = onToggleColoredIcons,
+                onToggleDockBounce = onToggleDockBounce,
                 onSelectQuickAppsMode = onSelectQuickAppsMode,
                 onSelectRecentCount = onSelectRecentCount,
                 onOpenSlotPicker = { pickerSlotIndex = it },
@@ -749,6 +757,7 @@ private fun ActiveTabDetailPane(
     onSelectAllAppsBehavior: (NavAllAppsBehavior) -> Unit,
     onSelectIconPack: (NavIconPack) -> Unit,
     onToggleColoredIcons: (Boolean) -> Unit,
+    onToggleDockBounce: (Boolean) -> Unit,
     onSelectQuickAppsMode: (NavQuickAppsMode) -> Unit,
     onSelectRecentCount: (Int) -> Unit,
     onOpenSlotPicker: (Int) -> Unit,
@@ -814,6 +823,7 @@ private fun ActiveTabDetailPane(
             onSelectAllAppsBehavior = onSelectAllAppsBehavior,
             onSelectIconPack = onSelectIconPack,
             onToggleColoredIcons = onToggleColoredIcons,
+            onToggleDockBounce = onToggleDockBounce,
             onSelectQuickAppsMode = onSelectQuickAppsMode,
             onSelectRecentCount = onSelectRecentCount,
             onOpenSlotPicker = onOpenSlotPicker,
@@ -1001,6 +1011,7 @@ private fun ButtonsAndAppsTabContent(
     onSelectAllAppsBehavior: (NavAllAppsBehavior) -> Unit,
     onSelectIconPack: (NavIconPack) -> Unit,
     onToggleColoredIcons: (Boolean) -> Unit,
+    onToggleDockBounce: (Boolean) -> Unit,
     onSelectQuickAppsMode: (NavQuickAppsMode) -> Unit,
     onSelectRecentCount: (Int) -> Unit,
     onOpenSlotPicker: (Int) -> Unit,
@@ -1085,6 +1096,13 @@ private fun ButtonsAndAppsTabContent(
                     title = stringResource(R.string.toggle_colored_icons),
                     checked = settings.coloredIcons,
                     onCheckedChange = onToggleColoredIcons
+                )
+                AppleRowDivider()
+                AppleSwitchRow(
+                    title = stringResource(R.string.toggle_dock_bounce),
+                    subtitle = stringResource(R.string.hint_dock_bounce),
+                    checked = settings.dockBounceEnabled,
+                    onCheckedChange = onToggleDockBounce
                 )
             }
         }
@@ -2334,15 +2352,40 @@ private fun PreviewSplitPairsStrip(pairs: List<Pair<InstalledAppItem?, Installed
 
 @Composable
 private fun PreviewSplitPairBadge(pair: Pair<InstalledAppItem?, InstalledAppItem?>) {
-    // Frameless 50/50 overlapping dual app icons matching CarNavAccessibilityService
+    // Frameless 50/50 overlapping dual app icons matching CarNavAccessibilityService (fans out on tap)
+    var popped by remember { mutableStateOf(false) }
+    LaunchedEffect(popped) {
+        if (popped) {
+            delay(450L)
+            popped = false
+        }
+    }
+    val spreadOffset by animateDpAsState(
+        targetValue = if (popped) 11.dp else 8.dp,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
+        label = "splitFanOffset"
+    )
+    val liftScale by animateFloatAsState(
+        targetValue = if (popped) 1.28f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
+        label = "splitFanScale"
+    )
     val iconSize = 15.dp
-    val step = 8.dp
     Box(
-        modifier = Modifier.size(width = iconSize + step, height = iconSize),
+        modifier = Modifier
+            .size(width = iconSize + 10.dp, height = iconSize)
+            .graphicsLayer {
+                scaleX = liftScale
+                scaleY = liftScale
+                translationY = if (popped) -4f else 0f
+            }
+            .clickable { popped = !popped },
         contentAlignment = Alignment.CenterStart
     ) {
-        PreviewSplitMiniIcon(app = pair.first, fallbackColor = Color(0xFF16A34A), size = iconSize, frontRim = false)
-        Box(modifier = Modifier.offset(x = step)) {
+        Box(modifier = Modifier.offset(x = if (popped) (-3).dp else 0.dp)) {
+            PreviewSplitMiniIcon(app = pair.first, fallbackColor = Color(0xFF16A34A), size = iconSize, frontRim = false)
+        }
+        Box(modifier = Modifier.offset(x = spreadOffset)) {
             PreviewSplitMiniIcon(app = pair.second, fallbackColor = Color(0xFFEA580C), size = iconSize, frontRim = true)
         }
     }

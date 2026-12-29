@@ -44,6 +44,7 @@ object NavBackupCodec {
             put("halfHourVoiceChime", s.halfHourVoiceChime)
             put("iconPack", s.iconPack.name)
             put("coloredIcons", s.coloredIcons)
+            put("dockBounceEnabled", s.dockBounceEnabled)
             put("quickAppsMode", s.quickAppsMode.name)
             put("recentAppsCount", s.recentAppsCount)
             put("splitPairEnabled", s.splitPairEnabled)
@@ -124,6 +125,7 @@ object NavBackupCodec {
                 halfHourVoiceChime = sObj.optBoolean("halfHourVoiceChime", defaults.halfHourVoiceChime),
                 iconPack = enumOrDefault(sObj.optString("iconPack"), defaults.iconPack),
                 coloredIcons = sObj.optBoolean("coloredIcons", defaults.coloredIcons),
+                dockBounceEnabled = sObj.optBoolean("dockBounceEnabled", defaults.dockBounceEnabled),
                 quickAppsMode = enumOrDefault(sObj.optString("quickAppsMode"), defaults.quickAppsMode),
                 recentAppsCount = sObj.optInt("recentAppsCount", defaults.recentAppsCount),
                 splitPairEnabled = sObj.optBoolean("splitPairEnabled", defaults.splitPairEnabled),

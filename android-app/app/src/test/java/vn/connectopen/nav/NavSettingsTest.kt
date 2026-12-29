@@ -663,6 +663,25 @@ class NavSettingsTest {
     }
 
     @Test
+    fun `v18 dockBounceEnabled defaults true and round-trips through backup JSON`() {
+        assertTrue(NavSettings().dockBounceEnabled)
+        val custom = NavSettings(dockBounceEnabled = false).normalized()
+        assertFalse(custom.dockBounceEnabled)
+        val json = NavBackupCodec.exportToJson(
+            NavBackupBundle(
+                settings = custom,
+                pinnedApps = emptyList(),
+                pinnedCustomized = false,
+                splitPairs = emptyList(),
+                splitPairsCustomized = false,
+                autoHideApps = emptyList()
+            )
+        )
+        val restored = NavBackupCodec.importFromJson(json)
+        assertEquals(false, restored?.settings?.dockBounceEnabled)
+    }
+
+    @Test
     fun `slim edge handle applies only when collapsed and docked to an edge`() {
         assertTrue(NavSettings(dockEdge = NavDockEdge.BOTTOM, isCollapsed = true).shouldUseSlimEdgeHandle())
         assertFalse(NavSettings(dockEdge = NavDockEdge.FLOATING, isCollapsed = true).shouldUseSlimEdgeHandle())

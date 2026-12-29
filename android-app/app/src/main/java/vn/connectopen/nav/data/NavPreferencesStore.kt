@@ -38,6 +38,7 @@ class NavPreferencesStore(private val context: Context) {
         val HALF_HOUR_VOICE_CHIME = booleanPreferencesKey("half_hour_voice_chime")
         val ICON_PACK = stringPreferencesKey("icon_pack")
         val COLORED_ICONS = booleanPreferencesKey("colored_icons")
+        val DOCK_BOUNCE_ENABLED = booleanPreferencesKey("dock_bounce_enabled")
         val QUICK_APPS_MODE = stringPreferencesKey("quick_apps_mode")
         val RECENT_APPS_COUNT = intPreferencesKey("recent_apps_count")
         val RECENT_APPS_CSV = stringPreferencesKey("recent_apps_csv")
@@ -264,6 +265,7 @@ class NavPreferencesStore(private val context: Context) {
         prefs[Keys.HALF_HOUR_VOICE_CHIME] = next.halfHourVoiceChime
         prefs[Keys.ICON_PACK] = next.iconPack.name
         prefs[Keys.COLORED_ICONS] = next.coloredIcons
+        prefs[Keys.DOCK_BOUNCE_ENABLED] = next.dockBounceEnabled
         prefs[Keys.QUICK_APPS_MODE] = next.quickAppsMode.name
         prefs[Keys.RECENT_APPS_COUNT] = next.recentAppsCount
         prefs[Keys.SPLIT_PAIR_ENABLED] = next.splitPairEnabled
@@ -315,6 +317,7 @@ class NavPreferencesStore(private val context: Context) {
         halfHourVoiceChime = prefs[Keys.HALF_HOUR_VOICE_CHIME] ?: true,
         iconPack = enumOrDefault(prefs[Keys.ICON_PACK], NavIconPack.AUTOMOTIVE_PRO),
         coloredIcons = prefs[Keys.COLORED_ICONS] ?: true,
+        dockBounceEnabled = prefs[Keys.DOCK_BOUNCE_ENABLED] ?: true,
         quickAppsMode = enumOrDefault(prefs[Keys.QUICK_APPS_MODE], NavQuickAppsMode.PINNED),
         recentAppsCount = prefs[Keys.RECENT_APPS_COUNT] ?: NavSettings.DEFAULT_RECENT_APPS_COUNT,
         splitPairEnabled = prefs[Keys.SPLIT_PAIR_ENABLED] ?: true,

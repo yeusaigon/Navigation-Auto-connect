@@ -116,6 +116,8 @@ class CarNavAccessibilityService : AccessibilityService() {
     private lateinit var windowManager: WindowManager
     private val mainHandler = Handler(Looper.getMainLooper())
     private val bounceInterpolator = OvershootInterpolator(1.6f)
+    private val dockSpringInterpolator = OvershootInterpolator(2.1f)
+    private var windowBounceRestoreRunnable: Runnable? = null
 
     private var overlayView: View? = null
     private var layoutParams: WindowManager.LayoutParams? = null
@@ -830,6 +832,8 @@ class CarNavAccessibilityService : AccessibilityService() {
     }
 
     private fun removeOverlay() {
+        windowBounceRestoreRunnable?.let { mainHandler.removeCallbacks(it) }
+        windowBounceRestoreRunnable = null
         dismissSplitPairDrawer()
         stopClockTimers()
         activeClockTimeView = null
@@ -1220,6 +1224,8 @@ class CarNavAccessibilityService : AccessibilityService() {
         val navCluster = LinearLayout(this).apply {
             orientation = if (isVertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
+            clipChildren = false
+            clipToPadding = false
         }
         val primaryActions = settings.orderedPrimaryActions()
         primaryActions.forEachIndexed { index, action ->
@@ -1427,17 +1433,78 @@ class CarNavAccessibilityService : AccessibilityService() {
             }
         }
 
-        return if (isVertical) {
+        val primaryWindowView = if (isVertical) {
             ScrollView(this).apply {
                 isVerticalScrollBarEnabled = false
                 isFillViewport = true
+                clipChildren = false
+                clipToPadding = false
                 addView(container)
             }
         } else {
-            if (isFullStrip) container else HorizontalScrollView(this).apply {
+            val inner = if (isFullStrip) container else HorizontalScrollView(this).apply {
                 isHorizontalScrollBarEnabled = false
+                clipChildren = false
+                clipToPadding = false
                 addView(container)
             }
+            wrapInBounceHeadroom(inner, isVertical = false, isRightEdge = false)
+        }
+        assignDockGroupMeta(container, isSecondaryWindow = false)
+        return primaryWindowView
+    }
+
+    /**
+     * Wraps any slim bar container in a transparent FrameLayout anchored to the screen edge
+     * so during a 280ms MacBook Dock pop animation, the outer WindowManager window can expand
+     * upward cleanly without stretching or shifting opaque backgrounds.
+     */
+    private fun wrapInBounceHeadroom(
+        innerView: View,
+        isVertical: Boolean,
+        isRightEdge: Boolean
+    ): FrameLayout {
+        val edgeGravity = when {
+            !isVertical -> Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            isRightEdge -> Gravity.END or Gravity.CENTER_VERTICAL
+            else -> Gravity.START or Gravity.CENTER_VERTICAL
+        }
+        return FrameLayout(this).apply {
+            clipChildren = false
+            clipToPadding = false
+            background = null
+            addView(
+                innerView,
+                FrameLayout.LayoutParams(
+                    if (isVertical) FrameLayout.LayoutParams.WRAP_CONTENT else FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    edgeGravity
+                )
+            )
+        }
+    }
+
+    /**
+     * Walks rendered interactive tiles (nav keys, split pairs, quick apps, collapse) and links
+     * each item's ordered sibling list so touching one triggers a MacBook Dock neighbor wave.
+     */
+    private fun assignDockGroupMeta(root: View, isSecondaryWindow: Boolean) {
+        val ordered = ArrayList<View>()
+        fun collect(view: View) {
+            if (view.tag is DockBounceTag) {
+                ordered.add(view)
+            } else if (view is android.view.ViewGroup) {
+                view.clipChildren = false
+                view.clipToPadding = false
+                for (i in 0 until view.childCount) {
+                    collect(view.getChildAt(i))
+                }
+            }
+        }
+        collect(root)
+        ordered.forEach { v ->
+            val old = v.tag as? DockBounceTag ?: return@forEach
+            v.tag = old.copy(group = ordered, targetWindowIsSecondary = isSecondaryWindow)
         }
     }
 
@@ -1470,6 +1537,8 @@ class CarNavAccessibilityService : AccessibilityService() {
         val navCluster = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            clipChildren = false
+            clipToPadding = false
         }
         settings.orderedPrimaryActions().forEachIndexed { index, action ->
             val btn = buildNavButton(
@@ -1538,14 +1607,14 @@ class CarNavAccessibilityService : AccessibilityService() {
             gravity = Gravity.BOTTOM or Gravity.START
             clipChildren = false
             clipToPadding = false
-            setPadding(0, 0, 0, 0)
+            setPadding(dp(4), 0, dp(4), 0)
         }
         val rightContainer = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.BOTTOM or Gravity.END
             clipChildren = false
             clipToPadding = false
-            setPadding(0, 0, 0, 0)
+            setPadding(dp(6), 0, dp(4), 0)
         }
 
         if (settings.barAlignment == NavBarAlignment.LEFT_CORNER) {
@@ -1606,7 +1675,13 @@ class CarNavAccessibilityService : AccessibilityService() {
             )
         }
 
-        return leftContainer to (if (rightContainer.childCount > 0) rightContainer else null)
+        assignDockGroupMeta(leftContainer, isSecondaryWindow = false)
+        val wrappedLeft = wrapInBounceHeadroom(leftContainer, isVertical = false, isRightEdge = false)
+        val wrappedRight = if (rightContainer.childCount > 0) {
+            assignDockGroupMeta(rightContainer, isSecondaryWindow = true)
+            wrapInBounceHeadroom(rightContainer, isVertical = false, isRightEdge = false)
+        } else null
+        return wrappedLeft to wrappedRight
     }
 
     private fun buildSplitPairShortcutsStrip(
@@ -1626,6 +1701,9 @@ class CarNavAccessibilityService : AccessibilityService() {
         val strip = LinearLayout(this).apply {
             orientation = if (isVertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
+            clipChildren = false
+            clipToPadding = false
+            if (!isVertical) setPadding(dp(4), 0, dp(4), 0)
         }
 
         // On Left/Right short vertical car edge, show Pair 1 + compact +N drawer pill so controls never overflow height.
@@ -1934,6 +2012,24 @@ class CarNavAccessibilityService : AccessibilityService() {
 
         val ivA = buildOverlapSquareIconView(iconA, iconPx, hasFrontRim = false, isLight = isLight)
         val ivB = buildOverlapSquareIconView(iconB, iconPx, hasFrontRim = true, isLight = isLight)
+        val plusBadgeSize = dp(13)
+        val plusBadge = TextView(this).apply {
+            text = "+"
+            setTextColor(Color.WHITE)
+            typeface = Typeface.DEFAULT_BOLD
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
+            includeFontPadding = false
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor("#9333EA"))
+                setStroke(dp(1), Color.argb(235, 0, 0, 0))
+            }
+            alpha = 0f
+            scaleX = 0.4f
+            scaleY = 0.4f
+            elevation = dp(4).toFloat()
+        }
 
         duoHolder.addView(
             ivA,
@@ -1954,10 +2050,43 @@ class CarNavAccessibilityService : AccessibilityService() {
                 }
             }
         )
+        duoHolder.addView(
+            plusBadge,
+            FrameLayout.LayoutParams(plusBadgeSize, plusBadgeSize, Gravity.CENTER)
+        )
 
         duoHolder.layoutParams = LinearLayout.LayoutParams(
             if (isVertical) breadthPx else totalW,
             if (isVertical) totalH else breadthPx
+        )
+
+        val fanShiftPx = dp(6).toFloat()
+        duoHolder.tag = DockBounceTag(
+            onPressExpand = {
+                ivA.animate().cancel()
+                ivB.animate().cancel()
+                plusBadge.animate().cancel()
+                if (isVertical) {
+                    ivA.animate().translationY(-fanShiftPx).rotation(-6f).scaleX(1.06f).scaleY(1.06f)
+                        .setInterpolator(dockSpringInterpolator).setDuration(180L).start()
+                    ivB.animate().translationY(fanShiftPx).rotation(6f).scaleX(1.06f).scaleY(1.06f)
+                        .setInterpolator(dockSpringInterpolator).setDuration(180L).start()
+                } else {
+                    ivA.animate().translationX(-fanShiftPx).rotation(-6f).scaleX(1.06f).scaleY(1.06f)
+                        .setInterpolator(dockSpringInterpolator).setDuration(180L).start()
+                    ivB.animate().translationX(fanShiftPx).rotation(6f).scaleX(1.06f).scaleY(1.06f)
+                        .setInterpolator(dockSpringInterpolator).setDuration(180L).start()
+                }
+                plusBadge.animate().alpha(1f).scaleX(1f).scaleY(1f)
+                    .setInterpolator(dockSpringInterpolator).setDuration(180L).start()
+            },
+            onReleaseCollapse = {
+                ivA.animate().translationX(0f).translationY(0f).rotation(0f).scaleX(1f).scaleY(1f)
+                    .setInterpolator(dockSpringInterpolator).setDuration(200L).start()
+                ivB.animate().translationX(0f).translationY(0f).rotation(0f).scaleX(1f).scaleY(1f)
+                    .setInterpolator(dockSpringInterpolator).setDuration(200L).start()
+                plusBadge.animate().alpha(0f).scaleX(0.4f).scaleY(0.4f).setDuration(140L).start()
+            }
         )
 
         attachInteractiveTouch(
@@ -1967,6 +2096,7 @@ class CarNavAccessibilityService : AccessibilityService() {
             highlightStrokeColor = withAlpha(accentViolet, 210),
             allowDrag = allowDrag,
             haptic = haptic,
+            clickDelayMs = if (currentSettings.dockBounceEnabled) 120L else 0L,
             onClick = { launchSplitPair(pairIndex) },
             onLongClick = { openHostSettingsApp() },
             onSwipeOutward = { tuckToSlimHandle() }
@@ -2474,6 +2604,9 @@ class CarNavAccessibilityService : AccessibilityService() {
         val strip = LinearLayout(this).apply {
             orientation = if (isVertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
+            clipChildren = false
+            clipToPadding = false
+            if (!isVertical) setPadding(dp(4), 0, dp(4), 0)
         }
         val tileSize = dp((iconDp + if (isVertical) 5 else 8).coerceAtLeast(if (isVertical) 28 else 34))
         val iconPx = dp(iconDp)
@@ -2489,6 +2622,9 @@ class CarNavAccessibilityService : AccessibilityService() {
 
             val holder = FrameLayout(this).apply {
                 contentDescription = label
+                clipChildren = false
+                clipToPadding = false
+                tag = DockBounceTag()
             }
             val pressBg = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
@@ -2539,6 +2675,9 @@ class CarNavAccessibilityService : AccessibilityService() {
         val collapseBtn = FrameLayout(this).apply {
             contentDescription = getString(R.string.cd_collapse_bar)
             background = pressBg
+            clipChildren = false
+            clipToPadding = false
+            tag = DockBounceTag()
         }
         val collapseGlyph = NavGlyphView(this).apply {
             glyph = NavGlyphView.Glyph.COLLAPSE
@@ -2585,6 +2724,9 @@ class CarNavAccessibilityService : AccessibilityService() {
         haptic: Boolean
     ): View {
         val holder = FrameLayout(this).apply {
+            clipChildren = false
+            clipToPadding = false
+            tag = DockBounceTag()
             contentDescription = when (action) {
                 NavAction.ALL_APPS -> getString(R.string.nav_all_apps)
                 NavAction.BACK -> getString(R.string.nav_back)
@@ -2656,6 +2798,7 @@ class CarNavAccessibilityService : AccessibilityService() {
         restoreStrokeColor: Int = Color.TRANSPARENT,
         allowDrag: Boolean,
         haptic: Boolean,
+        clickDelayMs: Long = 0L,
         onClick: () -> Unit,
         onLongClick: () -> Unit,
         onSwipeInward: (() -> Unit)? = null,
@@ -2694,6 +2837,9 @@ class CarNavAccessibilityService : AccessibilityService() {
         }
 
         targetView.setOnTouchListener { v, event ->
+            val dockMeta = v.tag as? DockBounceTag
+            val useDockBounce = currentSettings.dockBounceEnabled && dockMeta != null && !allowDrag
+
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     mainHandler.removeCallbacks(autoPeekRunnable)
@@ -2706,12 +2852,17 @@ class CarNavAccessibilityService : AccessibilityService() {
                     dragging = false
                     swiped = false
                     longPressed = false
-                    v.animate()
-                        .scaleX(0.84f)
-                        .scaleY(0.84f)
-                        .setInterpolator(null)
-                        .setDuration(65)
-                        .start()
+                    if (useDockBounce && dockMeta != null) {
+                        setBounceWindowHeadroom(dockMeta.targetWindowIsSecondary, expanded = true)
+                        animateDockWave(v, dockMeta, active = true)
+                    } else {
+                        v.animate()
+                            .scaleX(0.84f)
+                            .scaleY(0.84f)
+                            .setInterpolator(null)
+                            .setDuration(65)
+                            .start()
+                    }
                     pressBg?.setColor(highlightFillColor)
                     if (highlightStrokeColor != Color.TRANSPARENT) {
                         pressBg?.setStroke(dp(1), highlightStrokeColor)
@@ -2731,10 +2882,18 @@ class CarNavAccessibilityService : AccessibilityService() {
                             clearHighlight.run()
                         } else if (isInwardSwipe(dx, dy, swipeThreshold) && onSwipeInward != null) {
                             swiped = true
+                            if (useDockBounce && dockMeta != null) {
+                                animateDockWave(v, dockMeta, active = false)
+                                scheduleBounceHeadroomRestore(dockMeta.targetWindowIsSecondary, 180L)
+                            }
                             if (haptic) v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                             onSwipeInward.invoke()
                         } else if (isOutwardSwipe(dx, dy, swipeThreshold) && onSwipeOutward != null) {
                             swiped = true
+                            if (useDockBounce && dockMeta != null) {
+                                animateDockWave(v, dockMeta, active = false)
+                                scheduleBounceHeadroomRestore(dockMeta.targetWindowIsSecondary, 180L)
+                            }
                             if (haptic) v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                             onSwipeOutward.invoke()
                         }
@@ -2753,13 +2912,21 @@ class CarNavAccessibilityService : AccessibilityService() {
 
                 MotionEvent.ACTION_UP -> {
                     mainHandler.removeCallbacks(longPressRunnable)
-                    v.animate()
-                        .scaleX(1f)
-                        .scaleY(1f)
-                        .setInterpolator(bounceInterpolator)
-                        .setDuration(180)
-                        .start()
-                    v.postDelayed(clearHighlight, 150L)
+                    v.postDelayed(clearHighlight, if (useDockBounce) 220L else 150L)
+                    if (useDockBounce && dockMeta != null) {
+                        // Hold pop peak briefly so quick taps still show the MacBook Dock spring & 50/50 spread cleanly
+                        v.postDelayed({
+                            animateDockWave(v, dockMeta, active = false)
+                        }, 150L)
+                        scheduleBounceHeadroomRestore(dockMeta.targetWindowIsSecondary, 360L)
+                    } else {
+                        v.animate()
+                            .scaleX(1f)
+                            .scaleY(1f)
+                            .setInterpolator(bounceInterpolator)
+                            .setDuration(180)
+                            .start()
+                    }
                     if (dragging && allowDrag) {
                         val activeParams = targetParamsProvider?.invoke() ?: layoutParams
                         val finalX = activeParams?.x ?: currentSettings.floatingX
@@ -2773,14 +2940,23 @@ class CarNavAccessibilityService : AccessibilityService() {
                         }
                     } else if (!longPressed && !swiped) {
                         if (haptic) v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                        onClick()
+                        if (clickDelayMs > 0L) {
+                            mainHandler.postDelayed({ onClick() }, clickDelayMs)
+                        } else {
+                            onClick()
+                        }
                     }
                     true
                 }
 
                 MotionEvent.ACTION_CANCEL -> {
                     mainHandler.removeCallbacks(longPressRunnable)
-                    v.animate().scaleX(1f).scaleY(1f).setDuration(90).start()
+                    if (useDockBounce && dockMeta != null) {
+                        animateDockWave(v, dockMeta, active = false)
+                        scheduleBounceHeadroomRestore(dockMeta.targetWindowIsSecondary, 200L)
+                    } else {
+                        v.animate().scaleX(1f).scaleY(1f).setDuration(90).start()
+                    }
                     clearHighlight.run()
                     scheduleAutoPeekIfNeeded()
                     true
@@ -2789,6 +2965,95 @@ class CarNavAccessibilityService : AccessibilityService() {
                 else -> false
             }
         }
+    }
+
+    private fun animateDockWave(target: View, meta: DockBounceTag, active: Boolean) {
+        val isVertical = currentSettings.isVerticalBar()
+        val group = meta.group.ifEmpty { listOf(target) }
+        val targetIndex = group.indexOf(target)
+
+        group.forEachIndexed { idx, sibling ->
+            sibling.animate().cancel()
+            val dist = if (targetIndex >= 0) abs(idx - targetIndex) else if (sibling === target) 0 else 99
+            if (!active) {
+                sibling.animate()
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .translationX(0f)
+                    .translationY(0f)
+                    .setInterpolator(dockSpringInterpolator)
+                    .setDuration(200L)
+                    .start()
+            } else if (dist == 0) {
+                val popScale = if (isVertical) 1.28f else 1.44f
+                val liftY = if (isVertical) 0f else -dp(9).toFloat()
+                val liftX = when {
+                    !isVertical -> 0f
+                    currentSettings.dockEdge == NavDockEdge.RIGHT -> -dp(4).toFloat()
+                    else -> dp(4).toFloat()
+                }
+                sibling.bringToFront()
+                sibling.animate()
+                    .scaleX(popScale)
+                    .scaleY(popScale)
+                    .translationX(liftX)
+                    .translationY(liftY)
+                    .setInterpolator(dockSpringInterpolator)
+                    .setDuration(170L)
+                    .start()
+            } else if (dist == 1) {
+                val waveScale = if (isVertical) 1.12f else 1.18f
+                val waveY = if (isVertical) 0f else -dp(3).toFloat()
+                sibling.animate()
+                    .scaleX(waveScale)
+                    .scaleY(waveScale)
+                    .translationY(waveY)
+                    .setInterpolator(dockSpringInterpolator)
+                    .setDuration(170L)
+                    .start()
+            } else {
+                sibling.animate()
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .translationX(0f)
+                    .translationY(0f)
+                    .setDuration(120L)
+                    .start()
+            }
+        }
+
+        if (active) {
+            meta.onPressExpand?.invoke()
+        } else {
+            meta.onReleaseCollapse?.invoke()
+        }
+    }
+
+    private fun setBounceWindowHeadroom(isSecondaryWindow: Boolean, expanded: Boolean) {
+        if (currentSettings.dockEdge != NavDockEdge.BOTTOM || currentSettings.isVerticalBar()) return
+        val lp = (if (isSecondaryWindow) secondaryLayoutParams else layoutParams) ?: return
+        val root = (if (isSecondaryWindow) secondaryOverlayView else overlayView) ?: return
+        if (!root.isAttachedToWindow) return
+
+        windowBounceRestoreRunnable?.let { mainHandler.removeCallbacks(it) }
+        windowBounceRestoreRunnable = null
+
+        val baseHeight = dp(currentSettings.barThicknessDp)
+        val desiredHeight = if (expanded) baseHeight + dp(26) else baseHeight
+        if (lp.height != desiredHeight) {
+            lp.height = desiredHeight
+            runCatching { windowManager.updateViewLayout(root, lp) }
+        }
+    }
+
+    private fun scheduleBounceHeadroomRestore(isSecondaryWindow: Boolean, delayMs: Long) {
+        windowBounceRestoreRunnable?.let { mainHandler.removeCallbacks(it) }
+        val r = Runnable {
+            windowBounceRestoreRunnable = null
+            setBounceWindowHeadroom(isSecondaryWindow, expanded = false)
+        }
+        windowBounceRestoreRunnable = r
+        mainHandler.postDelayed(r, delayMs)
     }
 
     private fun actionAccentColor(action: NavAction): Int = when (action) {
@@ -3205,6 +3470,13 @@ class CarNavAccessibilityService : AccessibilityService() {
         // Fixed permanent clock typography (matching user-approved v16 look, never shrunk by nav bar slider)
         private const val FIXED_CLOCK_SP = 30f
     }
+
+    private data class DockBounceTag(
+        val group: List<View> = emptyList(),
+        val targetWindowIsSecondary: Boolean = false,
+        val onPressExpand: (() -> Unit)? = null,
+        val onReleaseCollapse: (() -> Unit)? = null
+    )
 
     private data class ServiceSnapshot(
         val settings: NavSettings,

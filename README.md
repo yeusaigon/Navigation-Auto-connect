@@ -2,6 +2,13 @@
 
 Thanh điều hướng buồng lái trong suốt `0%` dành cho **đầu màn hình Android trên xe hơi**, thuộc hệ sinh thái **Connect Open** (`Phan Minh Trí`).
 
+## Tính năng nổi bật (`v18` — Build 18)
+- **Hiệu ứng nảy MacBook Dock & Cặp chia đôi `50/50` xòe 2 bên:**
+  - Khi chạm bất kỳ phím điều hướng (`⊞ · ◁ · ○ · ◫ · ▢`) hoặc app ghim, nút nảy vọt lên kiểu **MacBook Dock (`1.44×` + sóng lân cận `1.18×`)** bằng `OvershootInterpolator`; cửa sổ tự nới tạm lên trên trong tích tắc rồi thu về đúng `22dp` để không làm che nút trên Google Maps.
+  - Khi bấm vào **cặp app chia đôi `50/50`**, cặp vừa nảy lên vừa **xòe tách 2 icon sang hai bên** kèm huy hiệu `+` tím để nhìn rõ trọn vẹn cả hai ứng dụng trước khi mở chia đôi.
+  - Có nút bật/tắt **Hiệu ứng nảy MacBook Dock & xòe cặp `50/50`** trong **Cài đặt > Phím & Ứng dụng** và đồng bộ vào tệp sao lưu `.json`.
+- **Thanh đáy siêu mỏng sát mép `22dp` & Xuyên chạm 100% vùng giữa:** *(tiếp tục kế thừa từ `v17`, xem mục bên dưới)*
+
 ## Tính năng nổi bật (`v17` — Build 17)
 - **Thanh đáy siêu mỏng sát mép `22dp` & Xuyên chạm 100% vùng giữa:**
   - Hạ giới hạn tối thiểu xuống `22dp` (icon `14dp`, khoảng cách `4dp`), bỏ hoàn toàn lớp đệm `y = 2dp` / `paddingBottom = 3dp` và bỏ mức sàn ẩn `58dp` từng chặn nút **`Bắt đầu`** của Google Maps.

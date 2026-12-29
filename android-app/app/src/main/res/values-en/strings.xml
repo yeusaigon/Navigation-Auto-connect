@@ -89,6 +89,8 @@
     <string name="pack_cyber_hud">Cyber HUD</string>
     <string name="pack_keycaps">Steering Keycaps</string>
     <string name="toggle_colored_icons">Vibrant colored keys with crisp black subtitle outline</string>
+    <string name="toggle_dock_bounce">MacBook Dock spring bounce &amp; 50/50 pair fan-out</string>
+    <string name="hint_dock_bounce">Pops tapped keys upward with a gentle neighbor wave and spreads overlapping split-pair icons apart cleanly.</string>
     <string name="label_quick_apps_mode">Quick app shortcuts on bar</string>
     <string name="quick_mode_pinned">Pinned favorites</string>
     <string name="quick_mode_recent">Recent apps</string>

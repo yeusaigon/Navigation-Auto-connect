@@ -89,6 +89,8 @@
     <string name="pack_cyber_hud">Cyber HUD</string>
     <string name="pack_keycaps">Phím Vô-lăng</string>
     <string name="toggle_colored_icons">Phím màu sắc nét viền đen kiểu phụ đề (giữ màu nổi bật)</string>
+    <string name="toggle_dock_bounce">Hiệu ứng nảy MacBook Dock &amp; xòe cặp 50/50</string>
+    <string name="hint_dock_bounce">Khi chạm, phím bật to kèm sóng nhẹ ở phím kề bên và xòe 2 icon cặp đôi ra hai bên để nhìn rõ app.</string>
     <string name="label_quick_apps_mode">Lối tắt ứng dụng trên thanh</string>
     <string name="quick_mode_pinned">Ghim app yêu thích</string>
     <string name="quick_mode_recent">App mở gần đây</string>

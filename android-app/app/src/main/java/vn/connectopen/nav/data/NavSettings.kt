@@ -158,6 +158,7 @@ data class NavSettings(
     val halfHourVoiceChime: Boolean = true,
     val iconPack: NavIconPack = NavIconPack.AUTOMOTIVE_PRO,
     val coloredIcons: Boolean = true,
+    val dockBounceEnabled: Boolean = true,
     val quickAppsMode: NavQuickAppsMode = NavQuickAppsMode.PINNED,
     val recentAppsCount: Int = DEFAULT_RECENT_APPS_COUNT,
     val splitPairEnabled: Boolean = true,
