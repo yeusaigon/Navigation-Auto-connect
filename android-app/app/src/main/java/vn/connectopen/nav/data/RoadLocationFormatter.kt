@@ -8,13 +8,15 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * Pure Kotlin road & locality name formatter and distance-based throttle policy
- * for car head-unit HUD display.
+ * Pure Kotlin road & locality name formatter, lot-code noise filter,
+ * and multi-hardware (GPS / Fused / Wi-Fi-Cell / Passive) best-location fusion policy.
  */
 object RoadLocationFormatter {
 
-    const val MIN_DISTANCE_METERS = 250.0
-    const val MIN_INTERVAL_MS = 20_000L
+    const val MIN_DISTANCE_METERS = 80.0
+    const val MIN_INTERVAL_MS = 12_000L
+    const val MAX_ACCEPTABLE_ACCURACY_METERS = 150f
+    private const val STALE_THRESHOLD_MS = 90_000L
 
     private val NOISE_EXACT = setOf(
         "unnamed road",
@@ -29,6 +31,9 @@ object RoadLocationFormatter {
         RegexOption.IGNORE_CASE
     )
 
+    // Matches lot/building codes like "DN6", "A12", "B4", "L08", "D3A" that Geocoder featureName emits
+    private val LOT_CODE_REGEX = Regex("^[A-Za-z]{1,2}\\d{1,3}[A-Za-z]?$")
+
     fun distanceMeters(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double {
         val r = 6_371_000.0
         val dLat = Math.toRadians(lat2 - lat1)
@@ -38,6 +43,48 @@ object RoadLocationFormatter {
             sin(dLon / 2) * sin(dLon / 2)
         val c = 2 * atan2(sqrt(a), sqrt(1 - a))
         return r * c
+    }
+
+    /**
+     * Evaluates whether a new candidate fix from any hardware source (GPS, Fused, Wi-Fi/Cell, Passive)
+     * should replace the current best fix, blocking coarse cell jumps from corrupting a crisp GPS lock.
+     */
+    fun isBetterLocation(
+        candAccuracyM: Float,
+        candTimeMs: Long,
+        candIsHighPrecisionProvider: Boolean,
+        bestAccuracyM: Float?,
+        bestTimeMs: Long?,
+        bestIsHighPrecisionProvider: Boolean
+    ): Boolean {
+        val safeCandAcc = if (candAccuracyM > 0f) candAccuracyM else 100f
+        if (bestAccuracyM == null || bestTimeMs == null) {
+            return safeCandAcc <= MAX_ACCEPTABLE_ACCURACY_METERS * 3f
+        }
+        val safeBestAcc = if (bestAccuracyM > 0f) bestAccuracyM else 100f
+        val timeDelta = candTimeMs - bestTimeMs
+        val isSignificantlyNewer = timeDelta > STALE_THRESHOLD_MS
+        val isSignificantlyOlder = timeDelta < -STALE_THRESHOLD_MS
+        val isNewer = timeDelta > 0L
+
+        if (isSignificantlyNewer) {
+            // Even when older lock is stale, don't let a terrible 500m+ cell jump overwrite a good lock immediately
+            return safeCandAcc <= MAX_ACCEPTABLE_ACCURACY_METERS || safeCandAcc <= safeBestAcc
+        }
+        if (isSignificantlyOlder) return false
+
+        val accDelta = safeCandAcc - safeBestAcc
+        val isMoreAccurate = accDelta < 0f
+        val isSignificantlyLessAccurate = accDelta > 40f
+        val isSimilarAccuracy = accDelta <= 25f
+
+        return when {
+            isMoreAccurate -> true
+            isNewer && candIsHighPrecisionProvider && safeCandAcc <= 60f -> true
+            isNewer && !isSignificantlyLessAccurate && (candIsHighPrecisionProvider || !bestIsHighPrecisionProvider) -> true
+            isNewer && isSimilarAccuracy && safeCandAcc <= MAX_ACCEPTABLE_ACCURACY_METERS -> true
+            else -> false
+        }
     }
 
     fun shouldFetchNewRoad(
@@ -58,12 +105,13 @@ object RoadLocationFormatter {
         road: String?,
         locality: String?,
         districtOrCity: String?,
-        province: String? = null
+        province: String? = null,
+        isRoadFromFeatureName: Boolean = false
     ): String? {
-        val cleanRoad = sanitizeSegment(road)
-        val cleanLocality = sanitizeSegment(locality)
-        val cleanDistrict = sanitizeSegment(districtOrCity)
-        val cleanProvince = sanitizeSegment(province)
+        val cleanRoad = sanitizeSegment(road, isFeatureNameFallback = isRoadFromFeatureName)
+        val cleanLocality = sanitizeSegment(locality, isFeatureNameFallback = false)
+        val cleanDistrict = sanitizeSegment(districtOrCity, isFeatureNameFallback = false)
+        val cleanProvince = sanitizeSegment(province, isFeatureNameFallback = false)
 
         val parts = ArrayList<String>(2)
         if (cleanRoad != null) {
@@ -107,11 +155,13 @@ object RoadLocationFormatter {
         }
     }
 
-    internal fun sanitizeSegment(raw: String?): String? {
+    internal fun sanitizeSegment(raw: String?, isFeatureNameFallback: Boolean = false): String? {
         val trimmed = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         if (trimmed.lowercase(Locale.ROOT) in NOISE_EXACT) return null
-        if (trimmed.all { it.isDigit() || it == '-' || it == ' ' }) return null
+        if (trimmed.all { it.isDigit() || it == '-' || it == ' ' || it == '/' }) return null
+        if (isFeatureNameFallback && LOT_CODE_REGEX.matches(trimmed)) return null
         val stripped = trimmed.replace(PREFIX_REGEX, "").trim()
+        if (isFeatureNameFallback && LOT_CODE_REGEX.matches(stripped)) return null
         return stripped.takeIf { it.isNotEmpty() }
     }
 }

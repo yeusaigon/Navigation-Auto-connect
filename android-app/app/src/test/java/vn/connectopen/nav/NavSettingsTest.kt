@@ -372,7 +372,7 @@ class NavSettingsTest {
         """.trimIndent()
         assertEquals("LINH XUÂN · THỦ ĐỨC", RoadLocationFormatter.parseNominatimJson(nominatimJson))
 
-        // Distance throttle checks 250m and 20s minimum
+        // Distance throttle checks 80m and 12s minimum (0.0005 deg ~ 78m -> false, 0.004 deg ~ 620m -> true)
         assertFalse(RoadLocationFormatter.shouldFetchNewRoad(10.8, 106.7, 10.8005, 106.7005, 100_000L, 125_000L))
         assertTrue(RoadLocationFormatter.shouldFetchNewRoad(10.8, 106.7, 10.804, 106.704, 100_000L, 125_000L))
     }
@@ -574,6 +574,49 @@ class NavSettingsTest {
         assertEquals(
             "https://github.com/yeusaigon/Navigation-Auto-connect/releases/download/v14/Nav-Connect_2026-12-29_v14_release.apk",
             GitHubUpdateChecker.extractApkUrlFromExpandedAssetsHtml(html)
+        )
+    }
+
+    @Test
+    fun `location fusion rejects coarse cell jumps over fresh GPS and filters lot codes like DN6`() {
+        val baseTime = 1_775_829_060_000L
+        assertFalse(
+            RoadLocationFormatter.isBetterLocation(
+                candAccuracyM = 350f,
+                candTimeMs = baseTime + 10_000L,
+                candIsHighPrecisionProvider = false,
+                bestAccuracyM = 12f,
+                bestTimeMs = baseTime,
+                bestIsHighPrecisionProvider = true
+            )
+        )
+        assertTrue(
+            RoadLocationFormatter.isBetterLocation(
+                candAccuracyM = 8f,
+                candTimeMs = baseTime + 5_000L,
+                candIsHighPrecisionProvider = true,
+                bestAccuracyM = 180f,
+                bestTimeMs = baseTime,
+                bestIsHighPrecisionProvider = false
+            )
+        )
+        assertEquals(
+            "HỒ CHÍ MINH",
+            RoadLocationFormatter.formatCompactUpper(
+                road = "DN6",
+                locality = null,
+                districtOrCity = "Hồ Chí Minh",
+                isRoadFromFeatureName = true
+            )
+        )
+        assertEquals(
+            "PHAN VĂN HỚN · HỒ CHÍ MINH",
+            RoadLocationFormatter.formatCompactUpper(
+                road = "Đường Phan Văn Hớn",
+                locality = null,
+                districtOrCity = "Hồ Chí Minh",
+                isRoadFromFeatureName = false
+            )
         )
     }
 

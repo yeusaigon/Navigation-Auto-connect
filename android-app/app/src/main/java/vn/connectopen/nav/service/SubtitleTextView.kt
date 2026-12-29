@@ -4,11 +4,12 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import androidx.appcompat.widget.AppCompatTextView
+import kotlin.math.ceil
 
 /**
  * Movie-subtitle style TextView rendering a crisp black outline and drop shadow
- * around any foreground text color so time, weekday/date, road, and holiday text
- * remain razor-sharp over both bright daylight Maps and dark night cockpit screens.
+ * around any foreground text color. Automatically reserves internal padding matching
+ * the stroke width + shadow offset so digits, edges, and Vietnamese diacritics never clip.
  */
 class SubtitleTextView(context: Context) : AppCompatTextView(context) {
 
@@ -20,11 +21,23 @@ class SubtitleTextView(context: Context) : AppCompatTextView(context) {
     init {
         val d = resources.displayMetrics.density
         setShadowLayer(2.0f * d, 0f, 1.2f * d, shadowColor)
+        applyOutlinePadding()
     }
 
     fun setOutlineWidthDp(dp: Float) {
         outlineStrokePx = dp * resources.displayMetrics.density
+        applyOutlinePadding()
+        requestLayout()
         invalidate()
+    }
+
+    private fun applyOutlinePadding() {
+        val d = resources.displayMetrics.density
+        // Half stroke extends outward on every side, plus shadow blur/offset safety margin
+        val padH = ceil(outlineStrokePx * 0.65f + 2.0f * d).toInt()
+        val padTop = ceil(outlineStrokePx * 0.55f + 1.5f * d).toInt()
+        val padBottom = ceil(outlineStrokePx * 0.65f + 2.5f * d).toInt()
+        setPadding(padH, padTop, padH, padBottom)
     }
 
     override fun invalidate() {

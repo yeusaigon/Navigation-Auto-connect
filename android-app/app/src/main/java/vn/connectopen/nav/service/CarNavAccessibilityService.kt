@@ -130,9 +130,10 @@ class CarNavAccessibilityService : AccessibilityService() {
     private var bootLaunchRunnable: Runnable? = null
     private var drivingSession = DrivingFatiguePolicy.SessionState()
     private var currentRoadLabel: String? = null
+    private var bestLocationFix: Location? = null
     private var lastRoadLat: Double? = null
     private var lastRoadLng: Double? = null
-    private var lastRoadFetchMs: Long = 0L
+    private var lastRoadFetchElapsedMs: Long = 0L
     private var roadFreshUntilMs: Long = 0L
     private var observerJob: Job? = null
 
@@ -803,6 +804,12 @@ class CarNavAccessibilityService : AccessibilityService() {
 
         val isVertical = settings.isVerticalBar()
         val isFullStrip = settings.barStyle == NavBarStyle.FULL_STRIP && settings.dockEdge != NavDockEdge.FLOATING
+        // Give transparent 2-tier horizontal clock extra top headroom so Vietnamese diacritics and tall app-matched digits never clip
+        val effectiveThicknessPx = if (!isVertical && settings.showClock) {
+            maxOf(thicknessPx, dp((settings.iconSizeDp + 38).coerceIn(58, 70)))
+        } else {
+            thicknessPx
+        }
         val width = when {
             settings.dockEdge == NavDockEdge.FLOATING -> WindowManager.LayoutParams.WRAP_CONTENT
             isVertical -> thicknessPx
@@ -811,7 +818,7 @@ class CarNavAccessibilityService : AccessibilityService() {
         }
         val height = when {
             settings.dockEdge == NavDockEdge.FLOATING -> WindowManager.LayoutParams.WRAP_CONTENT
-            !isVertical -> thicknessPx
+            !isVertical -> effectiveThicknessPx
             isFullStrip -> WindowManager.LayoutParams.MATCH_PARENT
             else -> WindowManager.LayoutParams.WRAP_CONTENT
         }
@@ -979,6 +986,8 @@ class CarNavAccessibilityService : AccessibilityService() {
         val container = LinearLayout(this).apply {
             orientation = if (isVertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             gravity = if (isVertical) Gravity.CENTER_HORIZONTAL else Gravity.BOTTOM
+            clipChildren = false
+            clipToPadding = false
             if (isTransparent) {
                 background = null
             } else {
@@ -998,7 +1007,7 @@ class CarNavAccessibilityService : AccessibilityService() {
             if (isVertical) {
                 setPadding(0, padSide, 0, padSide)
             } else {
-                setPadding(padSide, 0, padSide, dp(4))
+                setPadding(padSide, dp(2), padSide, dp(3))
             }
         }
 
@@ -1084,10 +1093,12 @@ class CarNavAccessibilityService : AccessibilityService() {
             )
         } else null
 
-        // 4. Right-corner Clock widget (Large iconless neutral text auto-cycling Time -> Date -> Weather)
+        // 4. Right-corner Clock widget (app-icon height extra-bold 24h digits + unclipped top road/holiday banner)
+        val appIconDp = if (isVertical) (settings.iconSizeDp + 3).coerceIn(20, 28) else (settings.iconSizeDp + 7).coerceIn(24, 34)
         val clockWidget = if (settings.showClock) {
             buildClockWidget(
                 isVertical = isVertical,
+                appIconDp = appIconDp,
                 flipIntervalMs = settings.clockFlipMillis(),
                 textColor = monochromeIconColor,
                 haptic = settings.hapticEnabled,
@@ -1629,6 +1640,7 @@ class CarNavAccessibilityService : AccessibilityService() {
 
     private fun buildClockWidget(
         isVertical: Boolean,
+        appIconDp: Int,
         flipIntervalMs: Long,
         textColor: Int,
         haptic: Boolean,
@@ -1643,8 +1655,10 @@ class CarNavAccessibilityService : AccessibilityService() {
         val wrapper = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = if (isVertical) Gravity.CENTER_HORIZONTAL else Gravity.END
+            clipChildren = false
+            clipToPadding = false
             background = pressBg
-            if (isVertical) setPadding(dp(2), 0, dp(2), 0) else setPadding(dp(6), 0, dp(6), 0)
+            if (isVertical) setPadding(dp(2), 0, dp(2), 0) else setPadding(dp(4), 0, dp(4), 0)
             contentDescription = getString(R.string.nav_clock)
         }
 
@@ -1652,6 +1666,8 @@ class CarNavAccessibilityService : AccessibilityService() {
         val tierTopRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
+            clipChildren = false
+            clipToPadding = false
             visibility = View.GONE
         }
         val leftEmblem = FestiveEmblemView(this)
@@ -1670,7 +1686,7 @@ class CarNavAccessibilityService : AccessibilityService() {
         tierTopRow.addView(
             leftEmblem,
             LinearLayout.LayoutParams(emblemSizePx, emblemSizePx).apply {
-                marginEnd = dp(4)
+                marginEnd = dp(3)
             }
         )
         tierTopRow.addView(
@@ -1683,19 +1699,25 @@ class CarNavAccessibilityService : AccessibilityService() {
         tierTopRow.addView(
             rightEmblem,
             LinearLayout.LayoutParams(emblemSizePx, emblemSizePx).apply {
-                marginStart = dp(4)
+                marginStart = dp(3)
             }
         )
 
-        // Tier 2: Extra-heavy Black 900 digital blinking clock + equal-size Amber/Sat/Sun Weekday & Date
+        // Tier 2: Extra-heavy Black 900 digital blinking clock sized to match the full height of adjacent circular app icons
         val clockBlackTypeface = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             Typeface.create(Typeface.create("sans-serif-black", Typeface.BOLD), 900, false)
         } else {
             Typeface.create("sans-serif-black", Typeface.BOLD)
         }
+        // In sans-serif-black, cap height ~0.72 * textSize -> scaling by ~1.12 matches adjacent app icon diameter closely
+        val targetClockSp = if (isVertical) 13f else (appIconDp * 1.12f).coerceIn(27f, 34f)
+        val targetDateSp = if (isVertical) 11.5f else targetClockSp
+
         val bottomRow = LinearLayout(this).apply {
             orientation = if (isVertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
+            clipChildren = false
+            clipToPadding = false
         }
         val timeText = SubtitleTextView(this).apply {
             setTextColor(textColor)
@@ -1706,7 +1728,7 @@ class CarNavAccessibilityService : AccessibilityService() {
             includeFontPadding = false
             maxLines = 1
             gravity = Gravity.CENTER
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isVertical) 13f else 22f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, targetClockSp)
         }
         val dateText = SubtitleTextView(this).apply {
             setOutlineWidthDp(3.0f)
@@ -1716,7 +1738,7 @@ class CarNavAccessibilityService : AccessibilityService() {
             includeFontPadding = false
             maxLines = 1
             gravity = Gravity.CENTER
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isVertical) 11.5f else 22f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, targetDateSp)
         }
 
         bottomRow.addView(
@@ -1732,7 +1754,7 @@ class CarNavAccessibilityService : AccessibilityService() {
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
-                if (isVertical) topMargin = dp(2) else marginStart = dp(8)
+                if (isVertical) topMargin = dp(2) else marginStart = dp(2)
             }
         )
 
@@ -1743,14 +1765,14 @@ class CarNavAccessibilityService : AccessibilityService() {
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
                 ).apply {
-                    bottomMargin = dp(4)
+                    bottomMargin = 0
                 }
             )
             wrapper.addView(
                 bottomRow,
                 LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
-                    dp(30)
+                    LinearLayout.LayoutParams.WRAP_CONTENT
                 )
             )
         } else {
@@ -1989,16 +2011,16 @@ class CarNavAccessibilityService : AccessibilityService() {
         if (rightEmblem.visibility == View.VISIBLE) {
             reservedPx += (rightEmblem.layoutParams?.width ?: dp(14)) + dp(5)
         }
-        val availableTextPx = (targetWidth - reservedPx).coerceAtLeast(dp(60))
+        val availableTextPx = (targetWidth - reservedPx - tierText.paddingLeft - tierText.paddingRight).coerceAtLeast(dp(60))
 
         tierText.textScaleX = 1f
         var sizeSp = 11.5f
         tierText.setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
-        var measured = tierText.paint.measureText(tierText.text.toString())
+        var measured = tierText.paint.measureText(tierText.text.toString()) + dp(2)
         while (measured > availableTextPx && sizeSp > 8.5f) {
             sizeSp -= 0.5f
             tierText.setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
-            measured = tierText.paint.measureText(tierText.text.toString())
+            measured = tierText.paint.measureText(tierText.text.toString()) + dp(2)
         }
         if (measured > availableTextPx && measured > 0f) {
             tierText.textScaleX = (availableTextPx / measured).coerceIn(0.70f, 1f)
@@ -2635,15 +2657,23 @@ class CarNavAccessibilityService : AccessibilityService() {
             handleLocationUpdate(location, force = false)
         }
         locationListener = listener
-        val providers = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
+        val providers = buildList {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                add(LocationManager.FUSED_PROVIDER)
+            }
+            add(LocationManager.GPS_PROVIDER)
+            add(LocationManager.NETWORK_PROVIDER)
+            add(LocationManager.PASSIVE_PROVIDER)
+        }
         var registered = false
         for (provider in providers) {
             runCatching {
-                if (lm.isProviderEnabled(provider)) {
+                val enabled = provider == LocationManager.PASSIVE_PROVIDER || lm.isProviderEnabled(provider)
+                if (enabled) {
                     lm.requestLocationUpdates(
                         provider,
-                        RoadLocationFormatter.MIN_INTERVAL_MS,
-                        RoadLocationFormatter.MIN_DISTANCE_METERS.toFloat(),
+                        5_000L,
+                        15f,
                         listener,
                         mainHandler.looper
                     )
@@ -2652,6 +2682,14 @@ class CarNavAccessibilityService : AccessibilityService() {
             }
         }
         locationListening = registered
+    }
+
+    private fun isHighPrecisionProvider(provider: String?): Boolean {
+        if (provider == LocationManager.GPS_PROVIDER) return true
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && provider == LocationManager.FUSED_PROVIDER) {
+            return true
+        }
+        return false
     }
 
     private fun unregisterLocationUpdates() {
@@ -2672,6 +2710,20 @@ class CarNavAccessibilityService : AccessibilityService() {
 
     private fun handleLocationUpdate(location: Location, force: Boolean) {
         val nowMs = resolveDisplayNowMs()
+        val elapsedNow = SystemClock.elapsedRealtime()
+        val prevBest = bestLocationFix
+        val isBetter = RoadLocationFormatter.isBetterLocation(
+            candAccuracyM = if (location.hasAccuracy()) location.accuracy else 120f,
+            candTimeMs = location.time,
+            candIsHighPrecisionProvider = isHighPrecisionProvider(location.provider),
+            bestAccuracyM = prevBest?.takeIf { it.hasAccuracy() }?.accuracy,
+            bestTimeMs = prevBest?.time,
+            bestIsHighPrecisionProvider = isHighPrecisionProvider(prevBest?.provider)
+        )
+        if (!force && !isBetter) {
+            return
+        }
+        bestLocationFix = location
         if (location.latitude in 8.0..23.6 && location.longitude in 102.0..109.6) {
             NavServiceState.updateDetectedCountryCode("VN")
         }
@@ -2683,7 +2735,7 @@ class CarNavAccessibilityService : AccessibilityService() {
             NavServiceState.setTimeAnchor(
                 TimeAnchor(
                     serverEpochMs = location.time,
-                    elapsedRealtimeMs = SystemClock.elapsedRealtime(),
+                    elapsedRealtimeMs = elapsedNow,
                     source = "GPS"
                 )
             )
@@ -2708,15 +2760,15 @@ class CarNavAccessibilityService : AccessibilityService() {
                 lastLng = lastRoadLng,
                 curLat = location.latitude,
                 curLng = location.longitude,
-                lastFetchMs = lastRoadFetchMs,
-                nowMs = nowMs
+                lastFetchMs = lastRoadFetchElapsedMs,
+                nowMs = elapsedNow
             )
         ) {
             return
         }
         lastRoadLat = location.latitude
         lastRoadLng = location.longitude
-        lastRoadFetchMs = nowMs
+        lastRoadFetchElapsedMs = elapsedNow
 
         serviceScope.launch(Dispatchers.IO) {
             val resolved = RoadLocationService.resolveRoadLabel(
@@ -2752,16 +2804,28 @@ class CarNavAccessibilityService : AccessibilityService() {
         if (!hasFine && !hasCoarse) return null
 
         val lm = getSystemService(LOCATION_SERVICE) as? LocationManager ?: return null
-        val providers = listOf(
-            LocationManager.GPS_PROVIDER,
-            LocationManager.NETWORK_PROVIDER,
-            LocationManager.PASSIVE_PROVIDER
-        )
-        for (provider in providers) {
-            val loc = runCatching { lm.getLastKnownLocation(provider) }.getOrNull()
-            if (loc != null) return loc
+        val providers = buildList {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                add(LocationManager.FUSED_PROVIDER)
+            }
+            add(LocationManager.GPS_PROVIDER)
+            add(LocationManager.NETWORK_PROVIDER)
+            add(LocationManager.PASSIVE_PROVIDER)
         }
-        return null
+        var best: Location? = null
+        for (provider in providers) {
+            val loc = runCatching { lm.getLastKnownLocation(provider) }.getOrNull() ?: continue
+            val candBetter = RoadLocationFormatter.isBetterLocation(
+                candAccuracyM = if (loc.hasAccuracy()) loc.accuracy else 120f,
+                candTimeMs = loc.time,
+                candIsHighPrecisionProvider = isHighPrecisionProvider(loc.provider),
+                bestAccuracyM = best?.takeIf { it.hasAccuracy() }?.accuracy,
+                bestTimeMs = best?.time,
+                bestIsHighPrecisionProvider = isHighPrecisionProvider(best?.provider)
+            )
+            if (candBetter) best = loc
+        }
+        return best
     }
 
     private fun dp(value: Int): Int =

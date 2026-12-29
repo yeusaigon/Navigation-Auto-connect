@@ -2,9 +2,10 @@
 
 Thanh điều hướng buồng lái trong suốt `0%` dành cho **đầu màn hình Android trên xe hơi**, thuộc hệ sinh thái **Connect Open** (`Phan Minh Trí`).
 
-## Tính năng nổi bật (`v15` — Build 15)
-- **Đồng hồ 24h in cực đậm (`900 Black`), chớp giây `:` 1Hz & Tự đồng bộ giờ chuẩn:**
-  - Sửa lỗi đứng giờ & mất chớp dấu `:`; dùng font `sans-serif-black` siêu đậm viền đen phụ đề, chớp dấu `:` theo chu kỳ `0.5s` như nhịp giây, mặc định **24 giờ (`20:54`)** và tự đồng bộ qua **NTP / HTTPS Date / Vệ tinh GPS offline**.
+## Tính năng nổi bật (`v16` — Build 16)
+- **Đồng hồ cao ngang mép ứng dụng, không cắt viền & Định vị đa phần cứng (`GPS + Fused + Wi-Fi/Cell + Passive`):**
+  - Tự tính khoảng đệm trong `SubtitleTextView` + `clipChildren = false` + nới khoảng thoáng cửa sổ trong suốt `0%`, nâng cỡ chữ đồng hồ ngang bằng đường kính icon ứng dụng bên cạnh (`27–34sp`, `900 Black`) không cắt viền hay dấu tiếng Việt.
+  - Hợp nhất tất cả nguồn định vị (`FUSED_PROVIDER` Android 12+, `GPS_PROVIDER`, `NETWORK_PROVIDER` Wi-Fi/Cell và `PASSIVE_PROVIDER` mượn tín hiệu từ Maps/Vietmap), chặn nhảy tọa độ kém chính xác và lọc bỏ mã lô đất (`DN6`, `A12`…) từ Geocoder.
 - **Bộ kiểm tra cập nhật GitHub 2 tầng không giới hạn:**
   - Tự kiểm tra lại khi mở ứng dụng, bật hộp thoại thông báo ngay khi có bản mới, có đường dự phòng qua `releases/latest` nếu GitHub API bị giới hạn `403`, và phân biệt rõ lỗi kết nối mạng với trạng thái đã mới nhất.
 - **Bộ 4 tính năng an toàn & tiện ích lái xe thông minh mới:**
