@@ -5,12 +5,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -33,13 +30,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.RecordVoiceOver
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.ViewAgenda
@@ -47,22 +42,20 @@ import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -112,13 +105,22 @@ import vn.connectopen.nav.data.NavThemeMode
 import vn.connectopen.nav.data.NavVisibilityMode
 import vn.connectopen.nav.data.TopBannerMode
 import vn.connectopen.nav.data.TopBannerSlotType
-import vn.connectopen.nav.ui.theme.CockpitColors
+import vn.connectopen.nav.ui.theme.LocalApplePalette
 import java.util.Locale
 import kotlin.math.roundToInt
+
+private enum class AppleSettingsTab {
+    APPEARANCE,
+    BUTTONS,
+    CLOCK_ROAD,
+    SYSTEM
+}
 
 @Composable
 fun NavDashboardScreen(
     state: NavDashboardUiState,
+    isDarkTheme: Boolean,
+    onToggleDarkTheme: () -> Unit,
     onOpenAccessibility: () -> Unit,
     onOpenAppInfo: () -> Unit,
     onRequestBatteryIgnore: () -> Unit,
@@ -169,10 +171,12 @@ fun NavDashboardScreen(
     onLaunchUpdateUrl: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val palette = LocalApplePalette.current
     val cfg = LocalConfiguration.current
     val isWideCockpit = cfg.screenWidthDp >= 720
+    var activeTab by rememberSaveable { mutableStateOf(AppleSettingsTab.APPEARANCE) }
     var pickerSlotIndex by remember { mutableStateOf<Int?>(null) }
-    var splitPickerRole by remember { mutableStateOf<Int?>(null) } // 0 = left/top, 1 = right/bottom
+    var splitPickerRole by remember { mutableStateOf<Int?>(null) }
 
     if (state.showUpdateDialog && state.availableUpdate != null) {
         ConnectUpdateDialog(
@@ -214,64 +218,86 @@ fun NavDashboardScreen(
         )
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(CockpitColors.BgPrimary)
-            .padding(horizontal = if (isWideCockpit) 20.dp else 14.dp, vertical = 12.dp)
-    ) {
-        CockpitHeaderRow(state = state)
-        Spacer(Modifier.height(12.dp))
-
-        if (isWideCockpit) {
-            Row(
-                modifier = Modifier.fillMaxSize(),
-                horizontalArrangement = Arrangement.spacedBy(16.dp)
+    if (isWideCockpit) {
+        Row(
+            modifier = modifier
+                .fillMaxSize()
+                .background(palette.bgGrouped)
+        ) {
+            // Left Apple Sidebar
+            Column(
+                modifier = Modifier
+                    .weight(0.37f)
+                    .fillMaxHeight()
+                    .background(palette.bgSidebar)
+                    .padding(horizontal = 14.dp, vertical = 14.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                AppleSettingsHeader(
+                    state = state,
+                    isDarkTheme = isDarkTheme,
+                    onToggleDarkTheme = onToggleDarkTheme
+                )
+                AppleActivationCard(
+                    state = state,
+                    onOpenAccessibility = onOpenAccessibility,
+                    onOpenAppInfo = onOpenAppInfo,
+                    onToggleBarEnabled = onToggleBarEnabled,
+                    onExpandNow = onExpandNow
+                )
+                AppleSidebarNavigation(
+                    state = state,
+                    activeTab = activeTab,
+                    onSelectTab = { activeTab = it }
+                )
+                Spacer(Modifier.weight(1f, fill = false))
+                AuthorFooterCard(
+                    state = state,
+                    onUpdateButtonClick = onAuthorUpdateButton
+                )
+            }
+
+            // Thin Apple Vertical Hairline
+            Box(
+                modifier = Modifier
+                    .width(0.5.dp)
+                    .fillMaxHeight()
+                    .background(palette.separator)
+            )
+
+            // Right Detail Pane: Pinned Preview + Active Inset Grouped Lists
+            Column(
+                modifier = Modifier
+                    .weight(0.63f)
+                    .fillMaxHeight()
+                    .background(palette.bgGrouped)
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                LivePreviewCard(
+                    state = state,
+                    onTestAction = onTestAction
+                )
                 Column(
                     modifier = Modifier
-                        .weight(0.45f)
-                        .fillMaxHeight()
+                        .weight(1f)
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    StatusAndActivationCard(
+                    ActiveTabDetailPane(
+                        tab = activeTab,
                         state = state,
                         onOpenAccessibility = onOpenAccessibility,
-                        onOpenAppInfo = onOpenAppInfo,
                         onRequestBatteryIgnore = onRequestBatteryIgnore,
-                        onToggleBarEnabled = onToggleBarEnabled,
-                        onExpandNow = onExpandNow
-                    )
-                    LivePreviewCard(
-                        state = state,
-                        onTestAction = onTestAction
-                    )
-                    GesturesTipCard()
-                    AuthorFooterCard(
-                        state = state,
-                        onUpdateButtonClick = onAuthorUpdateButton
-                    )
-                }
-                Column(
-                    modifier = Modifier
-                        .weight(0.55f)
-                        .fillMaxHeight()
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    PositionAndStyleCard(
-                        settings = state.settings,
                         onSelectDockEdge = onSelectDockEdge,
                         onSelectBarAlignment = onSelectBarAlignment,
                         onSelectBarStyle = onSelectBarStyle,
-                        onSelectThemeMode = onSelectThemeMode
-                    )
-                    SmartButtonsCard(
-                        settings = state.settings,
-                        defaultLauncherLabel = state.defaultLauncherLabel,
-                        installedApps = state.installedApps,
-                        effectivePinnedPackages = state.effectivePinnedPackages,
+                        onSelectThemeMode = onSelectThemeMode,
+                        onThicknessChange = onThicknessChange,
+                        onIconSizeChange = onIconSizeChange,
+                        onSpacingChange = onSpacingChange,
+                        onOpacityChange = onOpacityChange,
                         onSelectKeyLayoutMode = onSelectKeyLayoutMode,
                         onSelectButtonOrder = onSelectButtonOrder,
                         onToggleAllApps = onToggleAllApps,
@@ -282,621 +308,1173 @@ fun NavDashboardScreen(
                         onOpenSlotPicker = { pickerSlotIndex = it },
                         onRemovePinnedApp = onRemovePinnedApp,
                         onMovePinnedApp = onMovePinnedApp,
-                        onToggleDoubleTapRecents = onToggleDoubleTapRecents,
-                        onSelectHomeLongPress = onSelectHomeLongPress
-                    )
-                    ClockRoadHolidayVoiceCard(
-                        settings = state.settings,
-                        isServiceReady = state.isNavBarReady,
-                        roadLabel = state.roadLabel,
-                        hasLocationPermission = state.hasLocationPermission,
-                        onToggleClock = onToggleClock,
-                        onSelectTopBannerMode = onSelectTopBannerMode,
-                        onFlipIntervalChange = onClockFlipIntervalChange,
-                        onToggleHalfHourVoice = onToggleHalfHourVoice,
-                        onRequestLocation = onRequestRoadLocation,
-                        onRefreshRoad = onRefreshRoadNow,
-                        onTestSpeakTime = onTestSpeakTimeNow
-                    )
-                    SplitPairCard(
-                        settings = state.settings,
-                        isServiceReady = state.isNavBarReady,
-                        installedApps = state.installedApps,
-                        splitPair = state.effectiveSplitPair,
-                        onToggleEnabled = onToggleSplitPairEnabled,
-                        onSelectPosition = onSelectSplitPairPos,
+                        onToggleSplitPairEnabled = onToggleSplitPairEnabled,
+                        onSelectSplitPairPos = onSelectSplitPairPos,
                         onOpenPrimaryPicker = { splitPickerRole = 0 },
                         onOpenSecondaryPicker = { splitPickerRole = 1 },
-                        onSwap = onSwapSplitPair,
-                        onTestLaunch = onTestSplitPair
-                    )
-                    SmartAvoidanceCard(
-                        settings = state.settings,
+                        onSwapSplitPair = onSwapSplitPair,
+                        onTestSplitPair = onTestSplitPair,
+                        onToggleClock = onToggleClock,
+                        onSelectTopBannerMode = onSelectTopBannerMode,
+                        onClockFlipIntervalChange = onClockFlipIntervalChange,
+                        onRequestRoadLocation = onRequestRoadLocation,
+                        onRefreshRoadNow = onRefreshRoadNow,
+                        onToggleHalfHourVoice = onToggleHalfHourVoice,
+                        onTestSpeakTimeNow = onTestSpeakTimeNow,
                         onSelectVisibilityMode = onSelectVisibilityMode,
                         onAutoHideDelayChange = onAutoHideDelayChange,
-                        onToggleAutoDodgeKeyboard = onToggleAutoDodgeKeyboard
-                    )
-                    ErgonomicsCard(
-                        settings = state.settings,
-                        onThicknessChange = onThicknessChange,
-                        onIconSizeChange = onIconSizeChange,
-                        onSpacingChange = onSpacingChange,
-                        onOpacityChange = onOpacityChange,
+                        onToggleAutoDodgeKeyboard = onToggleAutoDodgeKeyboard,
+                        onToggleDoubleTapRecents = onToggleDoubleTapRecents,
+                        onSelectHomeLongPress = onSelectHomeLongPress,
                         onToggleCollapseButton = onToggleCollapseButton,
                         onToggleHaptic = onToggleHaptic,
                         onResetDefaults = onResetDefaults
                     )
                 }
             }
-        } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                StatusAndActivationCard(
-                    state = state,
-                    onOpenAccessibility = onOpenAccessibility,
-                    onOpenAppInfo = onOpenAppInfo,
-                    onRequestBatteryIgnore = onRequestBatteryIgnore,
-                    onToggleBarEnabled = onToggleBarEnabled,
-                    onExpandNow = onExpandNow
-                )
-                LivePreviewCard(
-                    state = state,
-                    onTestAction = onTestAction
-                )
-                PositionAndStyleCard(
-                    settings = state.settings,
-                    onSelectDockEdge = onSelectDockEdge,
-                    onSelectBarAlignment = onSelectBarAlignment,
-                    onSelectBarStyle = onSelectBarStyle,
-                    onSelectThemeMode = onSelectThemeMode
-                )
-                SmartButtonsCard(
-                    settings = state.settings,
-                    defaultLauncherLabel = state.defaultLauncherLabel,
-                    installedApps = state.installedApps,
-                    effectivePinnedPackages = state.effectivePinnedPackages,
-                    onSelectKeyLayoutMode = onSelectKeyLayoutMode,
-                    onSelectButtonOrder = onSelectButtonOrder,
-                    onToggleAllApps = onToggleAllApps,
-                    onSelectAllAppsBehavior = onSelectAllAppsBehavior,
-                    onToggleColoredIcons = onToggleColoredIcons,
-                    onSelectQuickAppsMode = onSelectQuickAppsMode,
-                    onSelectRecentCount = onSelectRecentCount,
-                    onOpenSlotPicker = { pickerSlotIndex = it },
-                    onRemovePinnedApp = onRemovePinnedApp,
-                    onMovePinnedApp = onMovePinnedApp,
-                    onToggleDoubleTapRecents = onToggleDoubleTapRecents,
-                    onSelectHomeLongPress = onSelectHomeLongPress
-                )
-                ClockRoadHolidayVoiceCard(
-                    settings = state.settings,
-                    isServiceReady = state.isNavBarReady,
-                    roadLabel = state.roadLabel,
-                    hasLocationPermission = state.hasLocationPermission,
-                    onToggleClock = onToggleClock,
-                    onSelectTopBannerMode = onSelectTopBannerMode,
-                    onFlipIntervalChange = onClockFlipIntervalChange,
-                    onToggleHalfHourVoice = onToggleHalfHourVoice,
-                    onRequestLocation = onRequestRoadLocation,
-                    onRefreshRoad = onRefreshRoadNow,
-                    onTestSpeakTime = onTestSpeakTimeNow
-                )
-                SplitPairCard(
-                    settings = state.settings,
-                    isServiceReady = state.isNavBarReady,
-                    installedApps = state.installedApps,
-                    splitPair = state.effectiveSplitPair,
-                    onToggleEnabled = onToggleSplitPairEnabled,
-                    onSelectPosition = onSelectSplitPairPos,
-                    onOpenPrimaryPicker = { splitPickerRole = 0 },
-                    onOpenSecondaryPicker = { splitPickerRole = 1 },
-                    onSwap = onSwapSplitPair,
-                    onTestLaunch = onTestSplitPair
-                )
-                SmartAvoidanceCard(
-                    settings = state.settings,
-                    onSelectVisibilityMode = onSelectVisibilityMode,
-                    onAutoHideDelayChange = onAutoHideDelayChange,
-                    onToggleAutoDodgeKeyboard = onToggleAutoDodgeKeyboard
-                )
-                ErgonomicsCard(
-                    settings = state.settings,
-                    onThicknessChange = onThicknessChange,
-                    onIconSizeChange = onIconSizeChange,
-                    onSpacingChange = onSpacingChange,
-                    onOpacityChange = onOpacityChange,
-                    onToggleCollapseButton = onToggleCollapseButton,
-                    onToggleHaptic = onToggleHaptic,
-                    onResetDefaults = onResetDefaults
-                )
-                GesturesTipCard()
-                AuthorFooterCard(
-                    state = state,
-                    onUpdateButtonClick = onAuthorUpdateButton
-                )
-            }
         }
-    }
-}
-
-@Composable
-private fun PinnedAppPickerDialog(
-    title: String,
-    installedApps: List<InstalledAppItem>,
-    highlightedPackages: List<String>,
-    onPick: (String) -> Unit,
-    onDismiss: () -> Unit
-) {
-    var query by remember { mutableStateOf("") }
-    val filtered = remember(installedApps, query) {
-        val q = query.trim()
-        if (q.isEmpty()) installedApps else installedApps.filter { it.label.contains(q, ignoreCase = true) }
-    }
-
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 520.dp),
-            shape = RoundedCornerShape(22.dp),
-            color = CockpitColors.SurfaceCard,
-            border = BorderStroke(1.dp, CockpitColors.SurfaceStroke)
+    } else {
+        // Compact Phone Layout: Apple Header + Activation + Live Preview + Segmented Tabs + Detail
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .background(palette.bgGrouped)
+                .padding(horizontal = 14.dp, vertical = 12.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = title,
-                        color = CockpitColors.TextPrimary,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    IconButton(onClick = onDismiss) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = stringResource(R.string.cd_close_drawer),
-                            tint = CockpitColors.TextSecondary
-                        )
-                    }
-                }
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = {
-                        Text(
-                            text = stringResource(R.string.all_apps_search_hint),
-                            color = CockpitColors.TextSecondary,
-                            fontSize = 13.sp
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Rounded.Search,
-                            contentDescription = null,
-                            tint = CockpitColors.TextSecondary
-                        )
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = CockpitColors.AccentCyan,
-                        unfocusedBorderColor = CockpitColors.SurfaceStroke,
-                        focusedTextColor = CockpitColors.TextPrimary,
-                        unfocusedTextColor = CockpitColors.TextPrimary,
-                        focusedContainerColor = CockpitColors.SurfaceElevated,
-                        unfocusedContainerColor = CockpitColors.SurfaceElevated
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(10.dp))
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(3),
-                    contentPadding = PaddingValues(bottom = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f, fill = false)
-                ) {
-                    items(filtered, key = { it.packageName }) { app ->
-                        val isPinned = app.packageName in highlightedPackages
-                        val bitmap = remember(app.packageName) {
-                            app.icon.toBitmap(width = 84, height = 84).asImageBitmap()
-                        }
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .clickable { onPick(app.packageName) },
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (isPinned) CockpitColors.AccentPrimary.copy(alpha = 0.22f) else CockpitColors.SurfaceElevated,
-                            border = BorderStroke(
-                                width = if (isPinned) 1.5.dp else 1.dp,
-                                color = if (isPinned) CockpitColors.AccentCyan else CockpitColors.SurfaceStroke
-                            )
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Image(
-                                    bitmap = bitmap,
-                                    contentDescription = app.label,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .clip(CircleShape)
-                                )
-                                Spacer(Modifier.height(6.dp))
-                                Text(
-                                    text = app.label,
-                                    color = CockpitColors.TextPrimary,
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    textAlign = TextAlign.Center
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+            AppleSettingsHeader(
+                state = state,
+                isDarkTheme = isDarkTheme,
+                onToggleDarkTheme = onToggleDarkTheme
+            )
+            AppleActivationCard(
+                state = state,
+                onOpenAccessibility = onOpenAccessibility,
+                onOpenAppInfo = onOpenAppInfo,
+                onToggleBarEnabled = onToggleBarEnabled,
+                onExpandNow = onExpandNow
+            )
+            LivePreviewCard(
+                state = state,
+                onTestAction = onTestAction
+            )
+            AppleSegmentedControl(
+                options = listOf(
+                    AppleSettingsTab.APPEARANCE to stringResource(R.string.tab_appearance),
+                    AppleSettingsTab.BUTTONS to stringResource(R.string.tab_buttons),
+                    AppleSettingsTab.CLOCK_ROAD to stringResource(R.string.tab_clock_road),
+                    AppleSettingsTab.SYSTEM to stringResource(R.string.tab_system)
+                ),
+                selected = activeTab,
+                onSelect = { activeTab = it },
+                modifier = Modifier.fillMaxWidth()
+            )
+            ActiveTabDetailPane(
+                tab = activeTab,
+                state = state,
+                onOpenAccessibility = onOpenAccessibility,
+                onRequestBatteryIgnore = onRequestBatteryIgnore,
+                onSelectDockEdge = onSelectDockEdge,
+                onSelectBarAlignment = onSelectBarAlignment,
+                onSelectBarStyle = onSelectBarStyle,
+                onSelectThemeMode = onSelectThemeMode,
+                onThicknessChange = onThicknessChange,
+                onIconSizeChange = onIconSizeChange,
+                onSpacingChange = onSpacingChange,
+                onOpacityChange = onOpacityChange,
+                onSelectKeyLayoutMode = onSelectKeyLayoutMode,
+                onSelectButtonOrder = onSelectButtonOrder,
+                onToggleAllApps = onToggleAllApps,
+                onSelectAllAppsBehavior = onSelectAllAppsBehavior,
+                onToggleColoredIcons = onToggleColoredIcons,
+                onSelectQuickAppsMode = onSelectQuickAppsMode,
+                onSelectRecentCount = onSelectRecentCount,
+                onOpenSlotPicker = { pickerSlotIndex = it },
+                onRemovePinnedApp = onRemovePinnedApp,
+                onMovePinnedApp = onMovePinnedApp,
+                onToggleSplitPairEnabled = onToggleSplitPairEnabled,
+                onSelectSplitPairPos = onSelectSplitPairPos,
+                onOpenPrimaryPicker = { splitPickerRole = 0 },
+                onOpenSecondaryPicker = { splitPickerRole = 1 },
+                onSwapSplitPair = onSwapSplitPair,
+                onTestSplitPair = onTestSplitPair,
+                onToggleClock = onToggleClock,
+                onSelectTopBannerMode = onSelectTopBannerMode,
+                onClockFlipIntervalChange = onClockFlipIntervalChange,
+                onRequestRoadLocation = onRequestRoadLocation,
+                onRefreshRoadNow = onRefreshRoadNow,
+                onToggleHalfHourVoice = onToggleHalfHourVoice,
+                onTestSpeakTimeNow = onTestSpeakTimeNow,
+                onSelectVisibilityMode = onSelectVisibilityMode,
+                onAutoHideDelayChange = onAutoHideDelayChange,
+                onToggleAutoDodgeKeyboard = onToggleAutoDodgeKeyboard,
+                onToggleDoubleTapRecents = onToggleDoubleTapRecents,
+                onSelectHomeLongPress = onSelectHomeLongPress,
+                onToggleCollapseButton = onToggleCollapseButton,
+                onToggleHaptic = onToggleHaptic,
+                onResetDefaults = onResetDefaults
+            )
+            AuthorFooterCard(
+                state = state,
+                onUpdateButtonClick = onAuthorUpdateButton
+            )
         }
     }
 }
 
 @Composable
-private fun CockpitHeaderRow(state: NavDashboardUiState) {
+private fun AppleSettingsHeader(
+    state: NavDashboardUiState,
+    isDarkTheme: Boolean,
+    onToggleDarkTheme: () -> Unit
+) {
+    val palette = LocalApplePalette.current
+    val active = state.isNavBarReady && state.settings.barEnabled
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.weight(1f)
-        ) {
-            Image(
-                painter = painterResource(R.drawable.ic_launcher_fg),
-                contentDescription = stringResource(R.string.app_name),
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0xFF0A111F))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.settings_title),
+                color = palette.textPrimary,
+                fontSize = 21.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.4).sp,
+                maxLines = 1
             )
-            Column {
-                Text(
-                    text = stringResource(R.string.app_name),
-                    color = CockpitColors.TextPrimary,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1
-                )
-                Text(
-                    text = stringResource(R.string.app_subtitle),
-                    color = CockpitColors.TextSecondary,
-                    fontSize = 12.5.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-
-        val active = state.isNavBarReady && state.settings.barEnabled
-        Surface(
-            shape = RoundedCornerShape(999.dp),
-            color = if (active) CockpitColors.SuccessGreen.copy(alpha = 0.16f) else CockpitColors.WarningAmber.copy(alpha = 0.16f),
-            border = BorderStroke(
-                1.dp,
-                if (active) CockpitColors.SuccessGreen.copy(alpha = 0.5f) else CockpitColors.WarningAmber.copy(alpha = 0.5f)
-            )
-        ) {
             Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(8.dp)
+                        .size(7.dp)
                         .clip(CircleShape)
-                        .background(if (active) CockpitColors.SuccessGreen else CockpitColors.WarningAmber)
+                        .background(if (active) palette.systemGreen else palette.systemAmber)
                 )
                 Text(
-                    text = if (active) "ON" else "OFF",
-                    color = if (active) CockpitColors.SuccessGreen else CockpitColors.WarningAmber,
+                    text = stringResource(R.string.settings_subtitle),
+                    color = palette.textSecondary,
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
+            }
+        }
+        Surface(
+            modifier = Modifier
+                .clip(CircleShape)
+                .clickable(onClick = onToggleDarkTheme),
+            shape = CircleShape,
+            color = palette.segmentTrack
+        ) {
+            Text(
+                text = stringResource(if (isDarkTheme) R.string.theme_apple_dark else R.string.theme_apple_light),
+                color = palette.accentBlue,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun AppleActivationCard(
+    state: NavDashboardUiState,
+    onOpenAccessibility: () -> Unit,
+    onOpenAppInfo: () -> Unit,
+    onToggleBarEnabled: (Boolean) -> Unit,
+    onExpandNow: () -> Unit
+) {
+    val palette = LocalApplePalette.current
+    val isReady = state.isNavBarReady
+    AppleInsetCard {
+        if (!isReady) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.WarningAmber,
+                        contentDescription = null,
+                        tint = palette.systemAmber,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.status_inactive),
+                        color = palette.textPrimary,
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.status_hint_inactive),
+                    color = palette.textSecondary,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp
+                )
+                Text(
+                    text = stringResource(R.string.status_hint_restricted),
+                    color = palette.accentBlue,
+                    fontSize = 11.5.sp,
+                    lineHeight = 15.sp
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = onOpenAccessibility,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(42.dp),
+                        shape = RoundedCornerShape(11.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = palette.accentBlue)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.btn_open_accessibility),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = onOpenAppInfo,
+                        modifier = Modifier.height(42.dp),
+                        shape = RoundedCornerShape(11.dp),
+                        border = BorderStroke(0.5.dp, palette.separator)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.btn_app_info),
+                            color = palette.textPrimary,
+                            fontSize = 12.5.sp
+                        )
+                    }
+                }
+            }
+        } else {
+            AppleSwitchRow(
+                title = stringResource(R.string.label_show_bar),
+                subtitle = stringResource(
+                    if (state.settings.barEnabled) R.string.status_active else R.string.status_paused_bar
+                ),
+                checked = state.settings.barEnabled,
+                onCheckedChange = onToggleBarEnabled
+            )
+            if (state.settings.isCollapsed && state.settings.barEnabled) {
+                AppleRowDivider()
+                AppleActionRow(
+                    title = stringResource(R.string.label_collapsed_now),
+                    valueLabel = stringResource(R.string.btn_expand_now),
+                    onClick = onExpandNow
+                )
+            }
+        }
+        state.serviceError?.let { err ->
+            AppleRowDivider()
+            Text(
+                text = err,
+                color = palette.systemAmber,
+                fontSize = 11.5.sp,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun AppleSidebarNavigation(
+    state: NavDashboardUiState,
+    activeTab: AppleSettingsTab,
+    onSelectTab: (AppleSettingsTab) -> Unit
+) {
+    val palette = LocalApplePalette.current
+    val settings = state.settings
+    val topSummary = when (settings.topBannerMode) {
+        TopBannerMode.SMART_AUTO -> stringResource(R.string.top_banner_smart_auto).substringBefore(" (")
+        TopBannerMode.ROAD_ONLY -> stringResource(R.string.top_banner_road_only)
+        TopBannerMode.HOLIDAY_ONLY -> stringResource(R.string.top_banner_holiday_only)
+        TopBannerMode.OFF -> "1 tầng"
+    }
+    val keysSummary = if (settings.keyLayoutMode == NavKeyLayoutMode.FOUR_KEYS) "4 phím" else "3 phím"
+    val protectionSummary = stringResource(
+        if (state.isIgnoringBatteryOptimizations) R.string.action_keep_alive_ok
+        else R.string.action_keep_alive_allow
+    )
+
+    Column {
+        AppleSectionHeader(stringResource(R.string.section_apple_customize))
+        AppleInsetCard {
+            AppleSidebarRow(
+                title = stringResource(R.string.tab_appearance),
+                summary = "${settings.barThicknessDp} dp",
+                icon = Icons.Rounded.ViewAgenda,
+                iconBg = palette.accentBlue,
+                selected = activeTab == AppleSettingsTab.APPEARANCE,
+                onClick = { onSelectTab(AppleSettingsTab.APPEARANCE) }
+            )
+            AppleRowDivider(insetStart = 50.dp)
+            AppleSidebarRow(
+                title = stringResource(R.string.tab_buttons),
+                summary = keysSummary,
+                icon = Icons.Rounded.Apps,
+                iconBg = palette.systemIndigo,
+                selected = activeTab == AppleSettingsTab.BUTTONS,
+                onClick = { onSelectTab(AppleSettingsTab.BUTTONS) }
+            )
+            AppleRowDivider(insetStart = 50.dp)
+            AppleSidebarRow(
+                title = stringResource(R.string.tab_clock_road),
+                summary = topSummary,
+                icon = Icons.Rounded.Schedule,
+                iconBg = palette.systemAmber,
+                selected = activeTab == AppleSettingsTab.CLOCK_ROAD,
+                onClick = { onSelectTab(AppleSettingsTab.CLOCK_ROAD) }
+            )
+            AppleRowDivider(insetStart = 50.dp)
+            AppleSidebarRow(
+                title = stringResource(R.string.tab_system),
+                summary = protectionSummary,
+                icon = Icons.Rounded.Shield,
+                iconBg = palette.systemGreen,
+                selected = activeTab == AppleSettingsTab.SYSTEM,
+                onClick = { onSelectTab(AppleSettingsTab.SYSTEM) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun ActiveTabDetailPane(
+    tab: AppleSettingsTab,
+    state: NavDashboardUiState,
+    onOpenAccessibility: () -> Unit,
+    onRequestBatteryIgnore: () -> Unit,
+    onSelectDockEdge: (NavDockEdge) -> Unit,
+    onSelectBarAlignment: (NavBarAlignment) -> Unit,
+    onSelectBarStyle: (NavBarStyle) -> Unit,
+    onSelectThemeMode: (NavThemeMode) -> Unit,
+    onThicknessChange: (Int) -> Unit,
+    onIconSizeChange: (Int) -> Unit,
+    onSpacingChange: (Int) -> Unit,
+    onOpacityChange: (Int) -> Unit,
+    onSelectKeyLayoutMode: (NavKeyLayoutMode) -> Unit,
+    onSelectButtonOrder: (NavButtonOrder) -> Unit,
+    onToggleAllApps: (Boolean) -> Unit,
+    onSelectAllAppsBehavior: (NavAllAppsBehavior) -> Unit,
+    onToggleColoredIcons: (Boolean) -> Unit,
+    onSelectQuickAppsMode: (NavQuickAppsMode) -> Unit,
+    onSelectRecentCount: (Int) -> Unit,
+    onOpenSlotPicker: (Int) -> Unit,
+    onRemovePinnedApp: (String) -> Unit,
+    onMovePinnedApp: (Int, Int) -> Unit,
+    onToggleSplitPairEnabled: (Boolean) -> Unit,
+    onSelectSplitPairPos: (NavSplitPairShortcutPosition) -> Unit,
+    onOpenPrimaryPicker: () -> Unit,
+    onOpenSecondaryPicker: () -> Unit,
+    onSwapSplitPair: () -> Unit,
+    onTestSplitPair: () -> Unit,
+    onToggleClock: (Boolean) -> Unit,
+    onSelectTopBannerMode: (TopBannerMode) -> Unit,
+    onClockFlipIntervalChange: (Int) -> Unit,
+    onRequestRoadLocation: () -> Unit,
+    onRefreshRoadNow: () -> Unit,
+    onToggleHalfHourVoice: (Boolean) -> Unit,
+    onTestSpeakTimeNow: () -> Unit,
+    onSelectVisibilityMode: (NavVisibilityMode) -> Unit,
+    onAutoHideDelayChange: (Int) -> Unit,
+    onToggleAutoDodgeKeyboard: (Boolean) -> Unit,
+    onToggleDoubleTapRecents: (Boolean) -> Unit,
+    onSelectHomeLongPress: (NavHomeLongPressAction) -> Unit,
+    onToggleCollapseButton: (Boolean) -> Unit,
+    onToggleHaptic: (Boolean) -> Unit,
+    onResetDefaults: () -> Unit
+) {
+    val settings = state.settings
+    when (tab) {
+        AppleSettingsTab.APPEARANCE -> AppearanceTabContent(
+            settings = settings,
+            onSelectDockEdge = onSelectDockEdge,
+            onSelectBarAlignment = onSelectBarAlignment,
+            onSelectBarStyle = onSelectBarStyle,
+            onSelectThemeMode = onSelectThemeMode,
+            onThicknessChange = onThicknessChange,
+            onIconSizeChange = onIconSizeChange,
+            onSpacingChange = onSpacingChange,
+            onOpacityChange = onOpacityChange
+        )
+        AppleSettingsTab.BUTTONS -> ButtonsAndAppsTabContent(
+            state = state,
+            onSelectKeyLayoutMode = onSelectKeyLayoutMode,
+            onSelectButtonOrder = onSelectButtonOrder,
+            onToggleAllApps = onToggleAllApps,
+            onSelectAllAppsBehavior = onSelectAllAppsBehavior,
+            onToggleColoredIcons = onToggleColoredIcons,
+            onSelectQuickAppsMode = onSelectQuickAppsMode,
+            onSelectRecentCount = onSelectRecentCount,
+            onOpenSlotPicker = onOpenSlotPicker,
+            onRemovePinnedApp = onRemovePinnedApp,
+            onMovePinnedApp = onMovePinnedApp,
+            onToggleSplitPairEnabled = onToggleSplitPairEnabled,
+            onSelectSplitPairPos = onSelectSplitPairPos,
+            onOpenPrimaryPicker = onOpenPrimaryPicker,
+            onOpenSecondaryPicker = onOpenSecondaryPicker,
+            onSwapSplitPair = onSwapSplitPair,
+            onTestSplitPair = onTestSplitPair
+        )
+        AppleSettingsTab.CLOCK_ROAD -> ClockRoadTabContent(
+            state = state,
+            onToggleClock = onToggleClock,
+            onSelectTopBannerMode = onSelectTopBannerMode,
+            onClockFlipIntervalChange = onClockFlipIntervalChange,
+            onRequestRoadLocation = onRequestRoadLocation,
+            onRefreshRoadNow = onRefreshRoadNow,
+            onToggleHalfHourVoice = onToggleHalfHourVoice,
+            onTestSpeakTimeNow = onTestSpeakTimeNow
+        )
+        AppleSettingsTab.SYSTEM -> SystemAndSafetyTabContent(
+            state = state,
+            onOpenAccessibility = onOpenAccessibility,
+            onRequestBatteryIgnore = onRequestBatteryIgnore,
+            onSelectVisibilityMode = onSelectVisibilityMode,
+            onAutoHideDelayChange = onAutoHideDelayChange,
+            onToggleAutoDodgeKeyboard = onToggleAutoDodgeKeyboard,
+            onToggleDoubleTapRecents = onToggleDoubleTapRecents,
+            onSelectHomeLongPress = onSelectHomeLongPress,
+            onToggleCollapseButton = onToggleCollapseButton,
+            onToggleHaptic = onToggleHaptic,
+            onResetDefaults = onResetDefaults
+        )
+    }
+}
+
+@Composable
+private fun AppearanceTabContent(
+    settings: NavSettings,
+    onSelectDockEdge: (NavDockEdge) -> Unit,
+    onSelectBarAlignment: (NavBarAlignment) -> Unit,
+    onSelectBarStyle: (NavBarStyle) -> Unit,
+    onSelectThemeMode: (NavThemeMode) -> Unit,
+    onThicknessChange: (Int) -> Unit,
+    onIconSizeChange: (Int) -> Unit,
+    onSpacingChange: (Int) -> Unit,
+    onOpacityChange: (Int) -> Unit
+) {
+    val palette = LocalApplePalette.current
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column {
+            AppleSectionHeader(stringResource(R.string.section_apple_bar_shape))
+            AppleInsetCard {
+                AppleSegmentedRow(
+                    title = stringResource(R.string.label_dock_edge),
+                    options = listOf(
+                        NavDockEdge.BOTTOM to stringResource(R.string.edge_bottom),
+                        NavDockEdge.LEFT to stringResource(R.string.edge_left),
+                        NavDockEdge.RIGHT to stringResource(R.string.edge_right),
+                        NavDockEdge.FLOATING to stringResource(R.string.edge_floating)
+                    ),
+                    selected = settings.dockEdge,
+                    onSelect = onSelectDockEdge
+                )
+                AppleRowDivider()
+                if (settings.dockEdge == NavDockEdge.FLOATING) {
+                    Text(
+                        text = stringResource(R.string.hint_floating_drag),
+                        color = palette.accentBlue,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                    )
+                } else {
+                    AppleSegmentedRow(
+                        title = stringResource(R.string.label_bar_alignment),
+                        options = listOf(
+                            NavBarAlignment.LEFT_CORNER to stringResource(R.string.align_left_corner),
+                            NavBarAlignment.CENTER to stringResource(R.string.align_center),
+                            NavBarAlignment.RIGHT_CORNER to stringResource(R.string.align_right_corner)
+                        ),
+                        selected = settings.barAlignment,
+                        onSelect = onSelectBarAlignment
+                    )
+                }
+                AppleRowDivider()
+                AppleSegmentedRow(
+                    title = stringResource(R.string.label_bar_style),
+                    options = listOf(
+                        NavBarStyle.FULL_STRIP to stringResource(R.string.style_full_strip),
+                        NavBarStyle.CAPSULE_PILL to stringResource(R.string.style_capsule)
+                    ),
+                    selected = settings.barStyle,
+                    onSelect = onSelectBarStyle
+                )
+                AppleRowDivider()
+                AppleSegmentedRow(
+                    title = stringResource(R.string.label_theme_mode),
+                    options = listOf(
+                        NavThemeMode.TRANSPARENT to stringResource(R.string.theme_transparent),
+                        NavThemeMode.DARK_COCKPIT to stringResource(R.string.theme_dark),
+                        NavThemeMode.LIGHT_DAY to stringResource(R.string.theme_light)
+                    ),
+                    selected = settings.themeMode,
+                    onSelect = onSelectThemeMode
+                )
+            }
+        }
+
+        Column {
+            AppleSectionHeader(stringResource(R.string.section_apple_size))
+            AppleInsetCard {
+                AppleSliderRow(
+                    title = stringResource(R.string.slider_thickness, settings.barThicknessDp).substringBefore(':'),
+                    valueText = "${settings.barThicknessDp} dp",
+                    value = settings.barThicknessDp.toFloat(),
+                    range = NavSettings.MIN_THICKNESS_DP.toFloat()..NavSettings.MAX_THICKNESS_DP.toFloat(),
+                    onValueChange = { onThicknessChange(it.roundToInt()) }
+                )
+                AppleRowDivider()
+                AppleSliderRow(
+                    title = stringResource(R.string.slider_icon_size, settings.iconSizeDp).substringBefore(':'),
+                    valueText = "${settings.iconSizeDp} dp",
+                    value = settings.iconSizeDp.toFloat(),
+                    range = NavSettings.MIN_ICON_SIZE_DP.toFloat()..NavSettings.MAX_ICON_SIZE_DP.toFloat(),
+                    onValueChange = { onIconSizeChange(it.roundToInt()) }
+                )
+                AppleRowDivider()
+                AppleSliderRow(
+                    title = stringResource(R.string.slider_spacing, settings.buttonSpacingDp).substringBefore(':'),
+                    valueText = "${settings.buttonSpacingDp} dp",
+                    value = settings.buttonSpacingDp.toFloat(),
+                    range = NavSettings.MIN_SPACING_DP.toFloat()..NavSettings.MAX_SPACING_DP.toFloat(),
+                    onValueChange = { onSpacingChange(it.roundToInt()) }
+                )
+                if (settings.themeMode != NavThemeMode.TRANSPARENT) {
+                    AppleRowDivider()
+                    AppleSliderRow(
+                        title = stringResource(R.string.slider_opacity, settings.bgOpacityPercent).substringBefore(':'),
+                        valueText = "${settings.bgOpacityPercent}%",
+                        value = settings.bgOpacityPercent.toFloat(),
+                        range = NavSettings.MIN_OPACITY_PERCENT.toFloat()..NavSettings.MAX_OPACITY_PERCENT.toFloat(),
+                        onValueChange = { onOpacityChange(it.roundToInt()) }
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun StatusAndActivationCard(
+private fun ButtonsAndAppsTabContent(
     state: NavDashboardUiState,
-    onOpenAccessibility: () -> Unit,
-    onOpenAppInfo: () -> Unit,
-    onRequestBatteryIgnore: () -> Unit,
-    onToggleBarEnabled: (Boolean) -> Unit,
-    onExpandNow: () -> Unit
+    onSelectKeyLayoutMode: (NavKeyLayoutMode) -> Unit,
+    onSelectButtonOrder: (NavButtonOrder) -> Unit,
+    onToggleAllApps: (Boolean) -> Unit,
+    onSelectAllAppsBehavior: (NavAllAppsBehavior) -> Unit,
+    onToggleColoredIcons: (Boolean) -> Unit,
+    onSelectQuickAppsMode: (NavQuickAppsMode) -> Unit,
+    onSelectRecentCount: (Int) -> Unit,
+    onOpenSlotPicker: (Int) -> Unit,
+    onRemovePinnedApp: (String) -> Unit,
+    onMovePinnedApp: (Int, Int) -> Unit,
+    onToggleSplitPairEnabled: (Boolean) -> Unit,
+    onSelectSplitPairPos: (NavSplitPairShortcutPosition) -> Unit,
+    onOpenPrimaryPicker: () -> Unit,
+    onOpenSecondaryPicker: () -> Unit,
+    onSwapSplitPair: () -> Unit,
+    onTestSplitPair: () -> Unit
 ) {
-    val isReady = state.isNavBarReady
-    val statusText = when {
-        !isReady -> stringResource(R.string.status_inactive)
-        !state.settings.barEnabled -> stringResource(R.string.status_paused_bar)
-        else -> stringResource(R.string.status_active)
-    }
-    val statusColor = when {
-        !isReady -> CockpitColors.WarningAmber
-        !state.settings.barEnabled -> CockpitColors.TextSecondary
-        else -> CockpitColors.SuccessGreen
-    }
+    val palette = LocalApplePalette.current
+    val settings = state.settings
+    val appMap = remember(state.installedApps) { state.installedApps.associateBy { it.packageName } }
+    val primaryApp = state.effectiveSplitPair.first?.let { appMap[it] }
+    val secondaryApp = state.effectiveSplitPair.second?.let { appMap[it] }
 
-    CockpitCard {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Icon(
-                imageVector = if (isReady) Icons.Rounded.CheckCircle else Icons.Rounded.WarningAmber,
-                contentDescription = null,
-                tint = statusColor,
-                modifier = Modifier.size(26.dp)
-            )
-            Text(
-                text = statusText,
-                color = CockpitColors.TextPrimary,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.weight(1f)
-            )
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column {
+            AppleSectionHeader(stringResource(R.string.section_apple_nav_keys))
+            AppleInsetCard {
+                AppleSegmentedRow(
+                    title = stringResource(R.string.label_key_layout),
+                    options = listOf(
+                        NavKeyLayoutMode.FOUR_KEYS to stringResource(R.string.keys_four_mode),
+                        NavKeyLayoutMode.THREE_KEYS to stringResource(R.string.keys_three_mode)
+                    ),
+                    selected = settings.keyLayoutMode,
+                    onSelect = onSelectKeyLayoutMode
+                )
+                AppleRowDivider()
+                AppleSegmentedRow(
+                    title = stringResource(R.string.label_button_order),
+                    options = listOf(
+                        NavButtonOrder.BACK_HOME_THIRD to stringResource(R.string.order_standard),
+                        NavButtonOrder.THIRD_HOME_BACK to stringResource(R.string.order_reversed)
+                    ),
+                    selected = settings.buttonOrder,
+                    onSelect = onSelectButtonOrder
+                )
+                AppleRowDivider()
+                AppleSwitchRow(
+                    title = stringResource(R.string.toggle_all_apps_button),
+                    checked = settings.showAllAppsButton,
+                    onCheckedChange = onToggleAllApps
+                )
+                if (settings.showAllAppsButton) {
+                    val defaultLabelText = if (!state.defaultLauncherLabel.isNullOrBlank()) {
+                        stringResource(R.string.all_apps_default_launcher, state.defaultLauncherLabel)
+                    } else {
+                        stringResource(R.string.all_apps_default_launcher_generic)
+                    }
+                    AppleRowDivider()
+                    AppleSegmentedRow(
+                        title = stringResource(R.string.label_all_apps_behavior),
+                        options = listOf(
+                            NavAllAppsBehavior.DEFAULT_LAUNCHER_FIRST to defaultLabelText,
+                            NavAllAppsBehavior.NAV_CONNECT_GRID to stringResource(R.string.all_apps_nav_grid)
+                        ),
+                        selected = settings.allAppsBehavior,
+                        onSelect = onSelectAllAppsBehavior
+                    )
+                }
+                AppleRowDivider()
+                AppleSwitchRow(
+                    title = stringResource(R.string.toggle_colored_icons),
+                    checked = settings.coloredIcons,
+                    onCheckedChange = onToggleColoredIcons
+                )
+            }
         }
 
-        if (!isReady) {
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = stringResource(R.string.status_hint_inactive),
-                color = CockpitColors.TextSecondary,
-                fontSize = 13.sp,
-                lineHeight = 18.sp
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = stringResource(R.string.status_hint_restricted),
-                color = CockpitColors.AccentCyan,
-                fontSize = 12.sp,
-                lineHeight = 17.sp
-            )
-            Spacer(Modifier.height(12.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Button(
-                    onClick = onOpenAccessibility,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(50.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = CockpitColors.AccentPrimary)
-                ) {
-                    Text(
-                        text = stringResource(R.string.btn_open_accessibility),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+        Column {
+            AppleSectionHeader(stringResource(R.string.section_apple_apps_split))
+            AppleInsetCard {
+                val quickModeIdx = when {
+                    settings.recentAppsCount == 0 -> -1
+                    settings.quickAppsMode == NavQuickAppsMode.PINNED -> 0
+                    else -> 1
                 }
-                OutlinedButton(
-                    onClick = onOpenAppInfo,
-                    modifier = Modifier.height(50.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, CockpitColors.SurfaceStroke)
-                ) {
-                    Text(
-                        text = stringResource(R.string.btn_app_info),
-                        color = CockpitColors.TextPrimary,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
-        } else {
-            Spacer(Modifier.height(10.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = stringResource(R.string.label_show_bar),
-                    color = CockpitColors.TextPrimary,
-                    fontSize = 14.5.sp,
-                    fontWeight = FontWeight.Medium
-                )
-                Switch(
-                    checked = state.settings.barEnabled,
-                    onCheckedChange = onToggleBarEnabled,
-                    colors = SwitchDefaults.colors(checkedTrackColor = CockpitColors.AccentPrimary)
-                )
-            }
-
-            if (state.settings.isCollapsed && state.settings.barEnabled) {
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = stringResource(R.string.label_collapsed_now),
-                        color = CockpitColors.AccentCyan,
-                        fontSize = 13.sp
-                    )
-                    Button(
-                        onClick = onExpandNow,
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = CockpitColors.AccentPrimary)
-                    ) {
-                        Text(stringResource(R.string.btn_expand_now), fontSize = 13.sp)
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(8.dp))
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = CockpitColors.SurfaceElevated,
-                border = BorderStroke(
-                    1.dp,
-                    if (state.isIgnoringBatteryOptimizations) {
-                        CockpitColors.SuccessGreen.copy(alpha = 0.45f)
-                    } else {
-                        CockpitColors.AccentCyan.copy(alpha = 0.45f)
+                AppleSegmentedRow(
+                    title = stringResource(R.string.label_quick_apps_mode),
+                    options = listOf(
+                        0 to stringResource(R.string.quick_mode_pinned),
+                        1 to stringResource(R.string.quick_mode_recent),
+                        -1 to stringResource(R.string.recent_count_off)
+                    ),
+                    selected = quickModeIdx,
+                    onSelect = { choice ->
+                        when (choice) {
+                            0 -> onSelectQuickAppsMode(NavQuickAppsMode.PINNED)
+                            1 -> onSelectQuickAppsMode(NavQuickAppsMode.RECENT)
+                            else -> onSelectRecentCount(0)
+                        }
                     }
                 )
-            ) {
-                Column(modifier = Modifier.padding(10.dp)) {
+                if (settings.recentAppsCount > 0) {
+                    AppleRowDivider()
+                    AppleSegmentedRow(
+                        title = stringResource(R.string.label_recent_apps_count),
+                        options = listOf(
+                            3 to stringResource(R.string.recent_count_3),
+                            4 to stringResource(R.string.recent_count_4)
+                        ),
+                        selected = settings.recentAppsCount,
+                        onSelect = onSelectRecentCount
+                    )
+                    if (settings.quickAppsMode == NavQuickAppsMode.PINNED) {
+                        AppleRowDivider()
+                        PinnedAppsSlotsEditor(
+                            slotCount = settings.recentAppsCount,
+                            installedApps = state.installedApps,
+                            pinnedPackages = state.effectivePinnedPackages,
+                            onOpenSlotPicker = onOpenSlotPicker,
+                            onRemovePinnedApp = onRemovePinnedApp,
+                            onMovePinnedApp = onMovePinnedApp
+                        )
+                    }
+                }
+                AppleRowDivider()
+                AppleSwitchRow(
+                    title = stringResource(R.string.section_split_pair),
+                    subtitle = stringResource(R.string.split_pair_desc),
+                    checked = settings.splitPairEnabled,
+                    onCheckedChange = onToggleSplitPairEnabled
+                )
+                if (settings.splitPairEnabled) {
+                    AppleRowDivider()
                     Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Shield,
-                            contentDescription = null,
-                            tint = if (state.isIgnoringBatteryOptimizations) CockpitColors.SuccessGreen else CockpitColors.AccentCyan,
-                            modifier = Modifier.size(18.dp)
+                        SplitSlotChip(
+                            slotTitle = stringResource(R.string.split_slot_left),
+                            app = primaryApp,
+                            modifier = Modifier.weight(1f),
+                            onClick = onOpenPrimaryPicker
                         )
-                        Text(
-                            text = stringResource(
-                                if (state.isIgnoringBatteryOptimizations) R.string.keep_alive_active_title
-                                else R.string.keep_alive_prompt_title
-                            ),
-                            color = CockpitColors.TextPrimary,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.weight(1f)
+                        IconButton(
+                            onClick = onSwapSplitPair,
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(palette.segmentTrack)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.SwapHoriz,
+                                contentDescription = stringResource(R.string.cd_swap_split),
+                                tint = palette.accentBlue
+                            )
+                        }
+                        SplitSlotChip(
+                            slotTitle = stringResource(R.string.split_slot_right),
+                            app = secondaryApp,
+                            modifier = Modifier.weight(1f),
+                            onClick = onOpenSecondaryPicker
                         )
                     }
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = stringResource(R.string.keep_alive_hint),
-                        color = CockpitColors.TextSecondary,
-                        fontSize = 11.5.sp,
-                        lineHeight = 16.sp
+                    AppleRowDivider()
+                    AppleSegmentedRow(
+                        title = stringResource(R.string.label_split_shortcut_pos),
+                        options = listOf(
+                            NavSplitPairShortcutPosition.NEAR_QUICK_APPS to stringResource(R.string.split_pos_near_apps),
+                            NavSplitPairShortcutPosition.NEAR_NAV_KEYS to stringResource(R.string.split_pos_near_nav),
+                            NavSplitPairShortcutPosition.LONG_PRESS_ONLY to stringResource(R.string.split_pos_long_press)
+                        ),
+                        selected = settings.splitPairShortcutPosition,
+                        onSelect = onSelectSplitPairPos
                     )
-                    if (!state.isIgnoringBatteryOptimizations) {
-                        Spacer(Modifier.height(8.dp))
-                        Button(
-                            onClick = onRequestBatteryIgnore,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(40.dp),
-                            shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = CockpitColors.AccentPrimary)
-                        ) {
+                    if (state.isNavBarReady && primaryApp != null && secondaryApp != null) {
+                        AppleRowDivider()
+                        AppleActionRow(
+                            title = stringResource(R.string.btn_test_split_pair, primaryApp.label, secondaryApp.label),
+                            valueLabel = stringResource(R.string.action_test_split),
+                            onClick = onTestSplitPair
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ClockRoadTabContent(
+    state: NavDashboardUiState,
+    onToggleClock: (Boolean) -> Unit,
+    onSelectTopBannerMode: (TopBannerMode) -> Unit,
+    onClockFlipIntervalChange: (Int) -> Unit,
+    onRequestRoadLocation: () -> Unit,
+    onRefreshRoadNow: () -> Unit,
+    onToggleHalfHourVoice: (Boolean) -> Unit,
+    onTestSpeakTimeNow: () -> Unit
+) {
+    val palette = LocalApplePalette.current
+    val settings = state.settings
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column {
+            AppleSectionHeader(stringResource(R.string.section_apple_clock_top))
+            AppleInsetCard {
+                AppleSwitchRow(
+                    title = stringResource(R.string.toggle_clock_button),
+                    checked = settings.showClock,
+                    onCheckedChange = onToggleClock
+                )
+                if (settings.showClock) {
+                    AppleRowDivider()
+                    AppleSegmentedRow(
+                        title = stringResource(R.string.label_top_banner_mode),
+                        options = listOf(
+                            TopBannerMode.SMART_AUTO to stringResource(R.string.top_banner_smart_auto),
+                            TopBannerMode.ROAD_ONLY to stringResource(R.string.top_banner_road_only),
+                            TopBannerMode.HOLIDAY_ONLY to stringResource(R.string.top_banner_holiday_only),
+                            TopBannerMode.OFF to stringResource(R.string.top_banner_off)
+                        ),
+                        selected = settings.topBannerMode,
+                        onSelect = onSelectTopBannerMode
+                    )
+                    if (settings.topBannerMode == TopBannerMode.SMART_AUTO) {
+                        AppleRowDivider()
+                        AppleSliderRow(
+                            title = stringResource(R.string.slider_clock_flip_sec, settings.clockFlipIntervalSec).substringBefore(':'),
+                            valueText = "${settings.clockFlipIntervalSec}s",
+                            value = settings.clockFlipIntervalSec.toFloat(),
+                            range = NavSettings.MIN_CLOCK_FLIP_SEC.toFloat()..NavSettings.MAX_CLOCK_FLIP_SEC.toFloat(),
+                            onValueChange = { onClockFlipIntervalChange(it.roundToInt()) }
+                        )
+                    }
+                    if (settings.topBannerMode == TopBannerMode.SMART_AUTO ||
+                        settings.topBannerMode == TopBannerMode.ROAD_ONLY
+                    ) {
+                        AppleRowDivider()
+                        val roadSummary = state.roadLabel ?: stringResource(R.string.road_waiting_summary)
+                        AppleActionRow(
+                            title = roadSummary,
+                            valueLabel = stringResource(
+                                if (state.hasLocationPermission) R.string.btn_refresh_road
+                                else R.string.action_keep_alive_allow
+                            ),
+                            valueColor = palette.accentBlue,
+                            onClick = if (state.hasLocationPermission) onRefreshRoadNow else onRequestRoadLocation
+                        )
+                        if (!state.hasLocationPermission) {
                             Text(
-                                text = stringResource(R.string.btn_allow_keep_alive),
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.Bold
+                                text = stringResource(R.string.btn_grant_road_location),
+                                color = palette.textSecondary,
+                                fontSize = 11.5.sp,
+                                modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp)
                             )
                         }
                     }
                 }
             }
-
-            Spacer(Modifier.height(8.dp))
-            OutlinedButton(
-                onClick = onOpenAccessibility,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(44.dp),
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, CockpitColors.SurfaceStroke)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Settings,
-                    contentDescription = null,
-                    tint = CockpitColors.TextSecondary,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = stringResource(R.string.btn_accessibility_settings),
-                    color = CockpitColors.TextSecondary,
-                    fontSize = 13.sp
-                )
-            }
         }
 
-        state.serviceError?.let { err ->
-            Spacer(Modifier.height(8.dp))
-            Text(text = err, color = CockpitColors.WarningAmber, fontSize = 12.sp)
+        Column {
+            AppleSectionHeader(stringResource(R.string.section_apple_voice))
+            AppleInsetCard {
+                AppleSwitchRow(
+                    title = stringResource(R.string.toggle_half_hour_voice),
+                    subtitle = stringResource(R.string.hint_half_hour_voice),
+                    checked = settings.halfHourVoiceChime,
+                    onCheckedChange = onToggleHalfHourVoice
+                )
+                if (state.isNavBarReady) {
+                    AppleRowDivider()
+                    AppleActionRow(
+                        title = stringResource(R.string.btn_test_speak_time),
+                        valueLabel = stringResource(R.string.action_speak_now),
+                        onClick = onTestSpeakTimeNow
+                    )
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun SmartAvoidanceCard(
-    settings: NavSettings,
+private fun SystemAndSafetyTabContent(
+    state: NavDashboardUiState,
+    onOpenAccessibility: () -> Unit,
+    onRequestBatteryIgnore: () -> Unit,
     onSelectVisibilityMode: (NavVisibilityMode) -> Unit,
     onAutoHideDelayChange: (Int) -> Unit,
-    onToggleAutoDodgeKeyboard: (Boolean) -> Unit
+    onToggleAutoDodgeKeyboard: (Boolean) -> Unit,
+    onToggleDoubleTapRecents: (Boolean) -> Unit,
+    onSelectHomeLongPress: (NavHomeLongPressAction) -> Unit,
+    onToggleCollapseButton: (Boolean) -> Unit,
+    onToggleHaptic: (Boolean) -> Unit,
+    onResetDefaults: () -> Unit
 ) {
-    CockpitCard {
-        SectionTitle(stringResource(R.string.section_smart_avoidance))
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = stringResource(R.string.android_resize_honest_note),
-            color = CockpitColors.TextSecondary,
-            fontSize = 12.sp,
-            lineHeight = 17.sp
-        )
-        Spacer(Modifier.height(10.dp))
+    val palette = LocalApplePalette.current
+    val settings = state.settings
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column {
+            AppleSectionHeader(stringResource(R.string.section_smart_avoidance))
+            AppleInsetCard {
+                AppleSegmentedRow(
+                    title = stringResource(R.string.android_resize_honest_note),
+                    options = listOf(
+                        NavVisibilityMode.AUTO_PEEK_SLIM to stringResource(R.string.vis_auto_peek_slim),
+                        NavVisibilityMode.ALWAYS_VISIBLE to stringResource(R.string.vis_always_visible)
+                    ),
+                    selected = settings.visibilityMode,
+                    onSelect = onSelectVisibilityMode
+                )
+                if (settings.visibilityMode == NavVisibilityMode.AUTO_PEEK_SLIM &&
+                    settings.dockEdge != NavDockEdge.FLOATING
+                ) {
+                    AppleRowDivider()
+                    AppleSliderRow(
+                        title = stringResource(R.string.slider_auto_hide_sec, settings.autoHideDelaySec),
+                        valueText = "${settings.autoHideDelaySec}s",
+                        value = settings.autoHideDelaySec.toFloat(),
+                        range = NavSettings.MIN_AUTO_HIDE_SEC.toFloat()..NavSettings.MAX_AUTO_HIDE_SEC.toFloat(),
+                        onValueChange = { onAutoHideDelayChange(it.roundToInt()) }
+                    )
+                }
+                AppleRowDivider()
+                AppleSwitchRow(
+                    title = stringResource(R.string.toggle_auto_dodge_keyboard),
+                    checked = settings.autoDodgeKeyboard,
+                    onCheckedChange = onToggleAutoDodgeKeyboard
+                )
+                AppleRowDivider()
+                AppleSwitchRow(
+                    title = stringResource(R.string.toggle_double_tap_recents),
+                    checked = settings.doubleTapRecentsSwitch,
+                    onCheckedChange = onToggleDoubleTapRecents
+                )
+                AppleRowDivider()
+                AppleSegmentedRow(
+                    title = stringResource(R.string.label_home_long_press),
+                    options = listOf(
+                        NavHomeLongPressAction.NOTIFICATIONS to stringResource(R.string.home_hold_notifications),
+                        NavHomeLongPressAction.QUICK_SETTINGS to stringResource(R.string.home_hold_quick_settings),
+                        NavHomeLongPressAction.VOICE_ASSISTANT to stringResource(R.string.home_hold_voice),
+                        NavHomeLongPressAction.OPEN_NAV_SETTINGS to stringResource(R.string.home_hold_nav_settings)
+                    ),
+                    selected = settings.homeLongPressAction,
+                    onSelect = onSelectHomeLongPress
+                )
+            }
+        }
 
+        Column {
+            AppleSectionHeader(stringResource(R.string.section_apple_protection))
+            AppleInsetCard {
+                AppleActionRow(
+                    title = stringResource(
+                        if (state.isIgnoringBatteryOptimizations) R.string.keep_alive_active_title
+                        else R.string.keep_alive_prompt_title
+                    ),
+                    subtitle = stringResource(R.string.keep_alive_hint),
+                    valueLabel = stringResource(
+                        if (state.isIgnoringBatteryOptimizations) R.string.action_keep_alive_ok
+                        else R.string.action_keep_alive_allow
+                    ),
+                    valueColor = if (state.isIgnoringBatteryOptimizations) palette.systemGreen else palette.accentBlue,
+                    onClick = if (state.isIgnoringBatteryOptimizations) null else onRequestBatteryIgnore
+                )
+                AppleRowDivider()
+                AppleActionRow(
+                    title = stringResource(R.string.btn_accessibility_settings),
+                    valueLabel = stringResource(R.string.btn_app_info).takeIf { !state.isNavBarReady } ?: "›",
+                    onClick = onOpenAccessibility
+                )
+                AppleRowDivider()
+                AppleSwitchRow(
+                    title = stringResource(R.string.toggle_collapse_btn),
+                    checked = settings.showCollapseButton,
+                    onCheckedChange = onToggleCollapseButton
+                )
+                AppleRowDivider()
+                AppleSwitchRow(
+                    title = stringResource(R.string.toggle_haptic),
+                    checked = settings.hapticEnabled,
+                    onCheckedChange = onToggleHaptic
+                )
+                AppleRowDivider()
+                AppleActionRow(
+                    title = stringResource(R.string.btn_reset_defaults),
+                    titleColor = palette.systemRed,
+                    valueLabel = stringResource(R.string.action_reset_now),
+                    valueColor = palette.systemRed,
+                    onClick = onResetDefaults
+                )
+            }
+        }
+
+        AppleInsetCard {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = stringResource(R.string.section_gestures_tip),
+                    color = palette.textPrimary,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = stringResource(R.string.gestures_tip_body),
+                    color = palette.textSecondary,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PinnedAppsSlotsEditor(
+    slotCount: Int,
+    installedApps: List<InstalledAppItem>,
+    pinnedPackages: List<String>,
+    onOpenSlotPicker: (Int) -> Unit,
+    onRemovePinnedApp: (String) -> Unit,
+    onMovePinnedApp: (Int, Int) -> Unit
+) {
+    val palette = LocalApplePalette.current
+    val appMap = remember(installedApps) { installedApps.associateBy { it.packageName } }
+    Column(
+        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text(
+            text = stringResource(R.string.hint_pinned_slots),
+            color = palette.textSecondary,
+            fontSize = 11.5.sp
+        )
+        for (idx in 0 until slotCount) {
+            val pkg = pinnedPackages.getOrNull(idx)
+            val app = pkg?.let { appMap[it] }
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(11.dp))
+                    .clickable { onOpenSlotPicker(idx) },
+                shape = RoundedCornerShape(11.dp),
+                color = palette.cardElevated
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "#${idx + 1}",
+                        color = palette.accentBlue,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    if (app != null) {
+                        val bmp = remember(app.packageName) {
+                            app.icon.toBitmap(width = 64, height = 64).asImageBitmap()
+                        }
+                        Image(
+                            bitmap = bmp,
+                            contentDescription = app.label,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                        )
+                        Text(
+                            text = app.label,
+                            color = palette.textPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(
+                            onClick = { onMovePinnedApp(idx, -1) },
+                            enabled = idx > 0,
+                            modifier = Modifier.size(30.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                                contentDescription = stringResource(R.string.cd_move_left),
+                                tint = if (idx > 0) palette.textPrimary else palette.textSecondary.copy(alpha = 0.35f)
+                            )
+                        }
+                        IconButton(
+                            onClick = { onMovePinnedApp(idx, 1) },
+                            enabled = idx < pinnedPackages.lastIndex,
+                            modifier = Modifier.size(30.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                contentDescription = stringResource(R.string.cd_move_right),
+                                tint = if (idx < pinnedPackages.lastIndex) palette.textPrimary else palette.textSecondary.copy(alpha = 0.35f)
+                            )
+                        }
+                        IconButton(
+                            onClick = { onRemovePinnedApp(app.packageName) },
+                            modifier = Modifier.size(30.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = stringResource(R.string.cd_remove_pinned),
+                                tint = palette.systemAmber
+                            )
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(palette.accentBlue.copy(alpha = 0.16f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = null,
+                                tint = palette.accentBlue,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        Text(
+                            text = stringResource(R.string.slot_pick_app, idx + 1),
+                            color = palette.textSecondary,
+                            fontSize = 12.5.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SplitSlotChip(
+    slotTitle: String,
+    app: InstalledAppItem?,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val palette = LocalApplePalette.current
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(11.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(11.dp),
+        color = palette.cardElevated
+    ) {
         Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            SelectChip(
-                text = stringResource(R.string.vis_auto_peek_slim),
-                selected = settings.visibilityMode == NavVisibilityMode.AUTO_PEEK_SLIM,
-                onClick = { onSelectVisibilityMode(NavVisibilityMode.AUTO_PEEK_SLIM) }
-            )
-            SelectChip(
-                text = stringResource(R.string.vis_always_visible),
-                selected = settings.visibilityMode == NavVisibilityMode.ALWAYS_VISIBLE,
-                onClick = { onSelectVisibilityMode(NavVisibilityMode.ALWAYS_VISIBLE) }
-            )
+            if (app != null) {
+                val bmp = remember(app.packageName) {
+                    app.icon.toBitmap(width = 64, height = 64).asImageBitmap()
+                }
+                Image(
+                    bitmap = bmp,
+                    contentDescription = app.label,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(26.dp)
+                        .clip(CircleShape)
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .background(palette.accentBlue.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = null,
+                        tint = palette.accentBlue,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = slotTitle,
+                    color = palette.textSecondary,
+                    fontSize = 10.5.sp,
+                    maxLines = 1
+                )
+                Text(
+                    text = app?.label ?: stringResource(R.string.split_slot_empty),
+                    color = palette.textPrimary,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
-
-        if (settings.visibilityMode == NavVisibilityMode.AUTO_PEEK_SLIM) {
-            Spacer(Modifier.height(10.dp))
-            TuningSlider(
-                label = stringResource(R.string.slider_auto_hide_sec, settings.autoHideDelaySec),
-                value = settings.autoHideDelaySec.toFloat(),
-                range = NavSettings.MIN_AUTO_HIDE_SEC.toFloat()..NavSettings.MAX_AUTO_HIDE_SEC.toFloat(),
-                onValueChange = { onAutoHideDelayChange(it.roundToInt()) }
-            )
-        } else {
-            Spacer(Modifier.height(8.dp))
-        }
-
-        SwitchSettingRow(
-            title = stringResource(R.string.toggle_auto_dodge_keyboard),
-            checked = settings.autoDodgeKeyboard,
-            onCheckedChange = onToggleAutoDodgeKeyboard
-        )
     }
 }
 
@@ -905,54 +1483,61 @@ private fun LivePreviewCard(
     state: NavDashboardUiState,
     onTestAction: (NavAction) -> Unit
 ) {
+    val palette = LocalApplePalette.current
     val settings = state.settings
-    CockpitCard {
-        Text(
-            text = stringResource(R.string.section_preview),
-            color = CockpitColors.TextPrimary,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Bold
-        )
-        Spacer(Modifier.height(2.dp))
-        Text(
-            text = stringResource(
-                if (state.isNavBarReady) R.string.preview_caption_active
-                else R.string.preview_caption_inactive
-            ),
-            color = CockpitColors.TextSecondary,
-            fontSize = 12.sp
-        )
-        Spacer(Modifier.height(10.dp))
-
+    Column {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = stringResource(R.string.section_preview).uppercase(),
+                color = palette.textSecondary,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.4.sp
+            )
+            Text(
+                text = stringResource(
+                    if (state.isNavBarReady) R.string.preview_caption_active
+                    else R.string.preview_caption_inactive
+                ),
+                color = palette.textSecondary,
+                fontSize = 11.sp
+            )
+        }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(175.dp)
-                .clip(RoundedCornerShape(16.dp))
+                .height(132.dp)
+                .clip(RoundedCornerShape(14.dp))
                 .background(
                     Brush.linearGradient(
-                        listOf(Color(0xFF1F3B2C), Color(0xFF4B7F36), Color(0xFF28492A))
+                        listOf(Color(0xFF1F3B2C), Color(0xFF4B7F36), Color(0xFF1C2720))
                     )
                 )
         ) {
             Surface(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(14.dp),
-                shape = RoundedCornerShape(14.dp),
+                    .padding(10.dp),
+                shape = RoundedCornerShape(10.dp),
                 color = Color(0xB89A5B25)
             ) {
-                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
                     Text(
                         text = stringResource(R.string.preview_wallpaper_title),
                         color = Color.White,
-                        fontSize = 13.sp,
+                        fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = stringResource(R.string.preview_wallpaper_sub),
                         color = Color(0xFFE5E7EB),
-                        fontSize = 11.sp
+                        fontSize = 10.sp
                     )
                 }
             }
@@ -969,17 +1554,7 @@ private fun LivePreviewCard(
                 NavDockEdge.FLOATING -> Alignment.BottomCenter
             }
 
-            Box(
-                modifier = Modifier
-                    .align(barAlign)
-                    .let { base ->
-                        if (settings.barStyle == NavBarStyle.CAPSULE_PILL || settings.dockEdge == NavDockEdge.FLOATING) {
-                            base.padding(8.dp)
-                        } else {
-                            base
-                        }
-                    }
-            ) {
+            Box(modifier = Modifier.align(barAlign)) {
                 PreviewNavBar(
                     settings = settings,
                     installedApps = state.installedApps,
@@ -1011,19 +1586,12 @@ private fun PreviewNavBar(
         else -> Color(0xFF0A0C10).copy(alpha = alpha)
     }
     val monoColor = if (isLight && !isTransparent) Color(0xFF111827) else Color(0xFFF8FAFC)
-    val strokeColor = when {
-        isTransparent -> Color.Transparent
-        isLight -> Color(0xFF111827).copy(alpha = 0.18f)
-        else -> Color.White.copy(alpha = 0.22f)
-    }
-    val dividerColor = if (isLight && !isTransparent) Color(0xFF111827).copy(alpha = 0.18f) else Color.White.copy(alpha = 0.22f)
-
+    val dividerColor = if (isLight && !isTransparent) Color(0xFF111827).copy(alpha = 0.18f) else Color.White.copy(alpha = 0.25f)
     val isVertical = settings.isVerticalBar()
     val isFullStrip = settings.barStyle == NavBarStyle.FULL_STRIP && settings.dockEdge != NavDockEdge.FLOATING
-    val thickness = (settings.barThicknessDp * 0.72f).roundToInt().coerceIn(30, 54).dp
-    val iconSize = (settings.iconSizeDp * 0.72f).roundToInt().coerceIn(13, 22).dp
+    val thickness = (settings.barThicknessDp * 0.78f).roundToInt().coerceIn(32, 54).dp
+    val iconSize = (settings.iconSizeDp * 0.75f).roundToInt().coerceIn(14, 22).dp
     val primaryActions = settings.orderedPrimaryActions()
-    val corner = if (isFullStrip || isTransparent) 0.dp else 18.dp
     val previewQuickApps = remember(installedApps, pinnedPackages, settings.recentAppsCount) {
         val map = installedApps.associateBy { it.packageName }
         pinnedPackages.take(settings.recentAppsCount).mapNotNull { map[it] }
@@ -1038,35 +1606,26 @@ private fun PreviewNavBar(
         .take(settings.recentAppsCount)
 
     Surface(
-        shape = RoundedCornerShape(corner),
+        shape = RoundedCornerShape(if (isFullStrip || isTransparent) 0.dp else 18.dp),
         color = bgColor,
-        border = if (isTransparent) null else BorderStroke(1.dp, strokeColor),
         modifier = when {
-            isVertical && isFullStrip -> Modifier
-                .width(thickness)
-                .fillMaxHeight()
-            !isVertical && isFullStrip -> Modifier
-                .fillMaxWidth()
-                .height(thickness)
+            isVertical && isFullStrip -> Modifier.width(thickness).fillMaxHeight()
+            !isVertical && isFullStrip -> Modifier.fillMaxWidth().height(thickness)
             isVertical -> Modifier.width(thickness)
             else -> Modifier.height(thickness)
         }
     ) {
         if (isVertical) {
             Column(
-                modifier = Modifier
-                    .let { if (isFullStrip) it.fillMaxHeight() else it.padding(vertical = 6.dp) }
-                    .padding(horizontal = 3.dp),
-                verticalArrangement = if (isFullStrip) Arrangement.SpaceEvenly else Arrangement.spacedBy(4.dp),
+                modifier = Modifier.padding(vertical = 4.dp, horizontal = 3.dp),
+                verticalArrangement = Arrangement.SpaceEvenly,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 if (settings.showAllAppsButton) {
                     PreviewGlyphButton(
                         action = NavAction.ALL_APPS,
                         iconColor = previewActionColor(NavAction.ALL_APPS, settings.coloredIcons, monoColor),
-                        hasGlow = settings.coloredIcons,
                         iconSize = iconSize,
-                        compact = true,
                         onClick = { onTestAction(NavAction.ALL_APPS) }
                     )
                 }
@@ -1074,9 +1633,7 @@ private fun PreviewNavBar(
                     PreviewGlyphButton(
                         action = action,
                         iconColor = previewActionColor(action, settings.coloredIcons, monoColor),
-                        hasGlow = settings.coloredIcons,
                         iconSize = iconSize,
-                        compact = true,
                         onClick = { onTestAction(action) }
                     )
                 }
@@ -1085,22 +1642,19 @@ private fun PreviewNavBar(
             Row(
                 modifier = Modifier
                     .let { if (isFullStrip) it.fillMaxWidth() else it.padding(horizontal = 6.dp) }
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.Bottom
             ) {
                 if (settings.showAllAppsButton) {
                     PreviewGlyphButton(
                         action = NavAction.ALL_APPS,
                         iconColor = previewActionColor(NavAction.ALL_APPS, settings.coloredIcons, monoColor),
-                        hasGlow = settings.coloredIcons,
                         iconSize = iconSize,
-                        compact = true,
                         onClick = { onTestAction(NavAction.ALL_APPS) }
                     )
                     Box(
                         modifier = Modifier
-                            .padding(horizontal = 4.dp)
+                            .padding(horizontal = 4.dp, vertical = 5.dp)
                             .size(width = 1.dp, height = 14.dp)
                             .background(dividerColor)
                     )
@@ -1109,9 +1663,7 @@ private fun PreviewNavBar(
                 if (isFullStrip && settings.barAlignment == NavBarAlignment.CENTER) {
                     Spacer(Modifier.weight(1f))
                 } else if (isFullStrip && settings.barAlignment == NavBarAlignment.RIGHT_CORNER) {
-                    if (settings.recentAppsCount > 0) {
-                        PreviewQuickAppsRow(previewQuickApps, fallbackColors)
-                    }
+                    if (settings.recentAppsCount > 0) PreviewQuickAppsRow(previewQuickApps, fallbackColors)
                     if (showSplitBadge && settings.splitPairShortcutPosition == NavSplitPairShortcutPosition.NEAR_QUICK_APPS) {
                         Spacer(Modifier.width(5.dp))
                         PreviewSplitPairBadge(previewSplitItems)
@@ -1127,9 +1679,7 @@ private fun PreviewNavBar(
                         PreviewGlyphButton(
                             action = action,
                             iconColor = previewActionColor(action, settings.coloredIcons, monoColor),
-                            hasGlow = settings.coloredIcons,
                             iconSize = iconSize,
-                            compact = true,
                             onClick = { onTestAction(action) }
                         )
                     }
@@ -1145,9 +1695,7 @@ private fun PreviewNavBar(
                         PreviewSplitPairBadge(previewSplitItems)
                         if (settings.recentAppsCount > 0) Spacer(Modifier.width(5.dp))
                     }
-                    if (settings.recentAppsCount > 0) {
-                        PreviewQuickAppsRow(previewQuickApps, fallbackColors)
-                    }
+                    if (settings.recentAppsCount > 0) PreviewQuickAppsRow(previewQuickApps, fallbackColors)
                 } else if (isFullStrip && settings.barAlignment == NavBarAlignment.CENTER) {
                     if (showSplitBadge && settings.splitPairShortcutPosition == NavSplitPairShortcutPosition.NEAR_QUICK_APPS) {
                         Spacer(Modifier.width(4.dp))
@@ -1156,7 +1704,7 @@ private fun PreviewNavBar(
                     if (settings.recentAppsCount > 0) {
                         Box(
                             modifier = Modifier
-                                .padding(horizontal = 4.dp)
+                                .padding(horizontal = 4.dp, vertical = 5.dp)
                                 .size(width = 1.dp, height = 14.dp)
                                 .background(dividerColor)
                         )
@@ -1171,7 +1719,7 @@ private fun PreviewNavBar(
                     if (settings.recentAppsCount > 0) {
                         Box(
                             modifier = Modifier
-                                .padding(horizontal = 4.dp)
+                                .padding(horizontal = 4.dp, vertical = 5.dp)
                                 .size(width = 1.dp, height = 14.dp)
                                 .background(dividerColor)
                         )
@@ -1182,7 +1730,7 @@ private fun PreviewNavBar(
                 if (settings.showClock) {
                     Box(
                         modifier = Modifier
-                            .padding(horizontal = 4.dp)
+                            .padding(horizontal = 5.dp, vertical = 5.dp)
                             .size(width = 1.dp, height = 14.dp)
                             .background(dividerColor)
                     )
@@ -1197,7 +1745,7 @@ private fun PreviewNavBar(
                     )
                     val topState = ClockCyclePolicy.resolveTopBanner(
                         mode = settings.topBannerMode,
-                        roadName = roadLabel ?: if (settings.topBannerMode == TopBannerMode.ROAD_ONLY || settings.topBannerMode == TopBannerMode.SMART_AUTO) "PHẠM VĂN ĐỒNG · THỦ ĐỨC" else null,
+                        roadName = roadLabel ?: if (settings.topBannerMode != TopBannerMode.OFF && settings.topBannerMode != TopBannerMode.HOLIDAY_ONLY) "PHẠM VĂN ĐỒNG · THỦ ĐỨC" else null,
                         holiday = HolidayCalendarPolicy.todayHoliday(nowMs),
                         preferHolidayPhase = false,
                         roadRecentlyChanged = true,
@@ -1215,7 +1763,7 @@ private fun PreviewNavBar(
                             Text(
                                 text = topState.text,
                                 color = Color.White,
-                                fontSize = 8.5.sp,
+                                fontSize = 8.sp,
                                 fontWeight = FontWeight.Black,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -1223,13 +1771,13 @@ private fun PreviewNavBar(
                             )
                         }
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
                                 text = timeStr,
                                 color = monoColor,
-                                fontSize = 15.5.sp,
+                                fontSize = 15.sp,
                                 fontWeight = FontWeight.Black,
                                 fontFamily = FontFamily.Monospace,
                                 style = subtitleStyle
@@ -1237,7 +1785,7 @@ private fun PreviewNavBar(
                             Text(
                                 text = dateStr,
                                 color = dayColor,
-                                fontSize = 15.5.sp,
+                                fontSize = 15.sp,
                                 fontWeight = FontWeight.Black,
                                 fontFamily = FontFamily.Monospace,
                                 style = subtitleStyle
@@ -1254,7 +1802,7 @@ private fun PreviewNavBar(
 private fun PreviewSplitPairBadge(pair: Pair<InstalledAppItem?, InstalledAppItem?>) {
     Surface(
         shape = CircleShape,
-        color = Color(0x55111827),
+        color = Color(0x66111827),
         border = BorderStroke(1.dp, Color(0xFFC084FC).copy(alpha = 0.78f))
     ) {
         Row(
@@ -1265,7 +1813,7 @@ private fun PreviewSplitPairBadge(pair: Pair<InstalledAppItem?, InstalledAppItem
             PreviewSplitMiniIcon(app = pair.first, fallbackColor = Color(0xFF16A34A))
             Box(
                 modifier = Modifier
-                    .size(width = 1.dp, height = 11.dp)
+                    .size(width = 1.dp, height = 10.dp)
                     .background(Color(0xFFC084FC).copy(alpha = 0.85f))
             )
             PreviewSplitMiniIcon(app = pair.second, fallbackColor = Color(0xFFEA580C))
@@ -1283,17 +1831,10 @@ private fun PreviewSplitMiniIcon(app: InstalledAppItem?, fallbackColor: Color) {
             bitmap = bmp,
             contentDescription = app.label,
             contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .size(13.dp)
-                .clip(CircleShape)
+            modifier = Modifier.size(13.dp).clip(CircleShape)
         )
     } else {
-        Box(
-            modifier = Modifier
-                .size(12.dp)
-                .clip(CircleShape)
-                .background(fallbackColor)
-        )
+        Box(modifier = Modifier.size(12.dp).clip(CircleShape).background(fallbackColor))
     }
 }
 
@@ -1315,19 +1856,12 @@ private fun PreviewQuickAppsRow(
                     bitmap = bmp,
                     contentDescription = app.label,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(18.dp)
-                        .clip(CircleShape)
+                    modifier = Modifier.size(18.dp).clip(CircleShape)
                 )
             }
         } else {
             fallbackColors.forEach { color ->
-                Box(
-                    modifier = Modifier
-                        .size(16.dp)
-                        .clip(CircleShape)
-                        .background(color)
-                )
+                Box(modifier = Modifier.size(16.dp).clip(CircleShape).background(color))
             }
         }
     }
@@ -1348,30 +1882,20 @@ private fun previewActionColor(action: NavAction, colored: Boolean, fallback: Co
 private fun PreviewGlyphButton(
     action: NavAction,
     iconColor: Color,
-    hasGlow: Boolean,
     iconSize: Dp,
-    compact: Boolean = false,
     onClick: () -> Unit
 ) {
     Box(
         modifier = Modifier
-            .size(width = if (compact) 26.dp else 40.dp, height = if (compact) 26.dp else 36.dp)
+            .size(width = 26.dp, height = 26.dp)
             .clip(RoundedCornerShape(8.dp))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.size(iconSize)) {
             val baseWidth = (size.minDimension * 0.125f).coerceAtLeast(2.2f)
-            val outlineStroke = Stroke(
-                width = baseWidth + 2.4f,
-                cap = StrokeCap.Round,
-                join = StrokeJoin.Round
-            )
-            val stroke = Stroke(
-                width = baseWidth,
-                cap = StrokeCap.Round,
-                join = StrokeJoin.Round
-            )
+            val outlineStroke = Stroke(width = baseWidth + 2.4f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            val stroke = Stroke(width = baseWidth, cap = StrokeCap.Round, join = StrokeJoin.Round)
             val cx = size.width / 2f
             val cy = size.height / 2f
             val r = size.minDimension * 0.36f
@@ -1424,12 +1948,7 @@ private fun PreviewGlyphButton(
                         cornerRadius = CornerRadius(r * 0.3f, r * 0.3f),
                         style = outlineStroke
                     )
-                    drawLine(
-                        color = backdropColor,
-                        start = Offset(cx, cy - r * 0.82f),
-                        end = Offset(cx, cy + r * 0.82f),
-                        strokeWidth = outlineStroke.width
-                    )
+                    drawLine(backdropColor, Offset(cx, cy - r * 0.82f), Offset(cx, cy + r * 0.82f), outlineStroke.width)
                     drawRoundRect(
                         color = iconColor,
                         topLeft = Offset(cx - r * 0.82f, cy - r * 0.82f),
@@ -1437,12 +1956,7 @@ private fun PreviewGlyphButton(
                         cornerRadius = CornerRadius(r * 0.3f, r * 0.3f),
                         style = stroke
                     )
-                    drawLine(
-                        color = iconColor,
-                        start = Offset(cx, cy - r * 0.82f),
-                        end = Offset(cx, cy + r * 0.82f),
-                        strokeWidth = stroke.width
-                    )
+                    drawLine(iconColor, Offset(cx, cy - r * 0.82f), Offset(cx, cy + r * 0.82f), stroke.width)
                 }
                 NavAction.RECENTS -> {
                     drawRoundRect(
@@ -1465,949 +1979,68 @@ private fun PreviewGlyphButton(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun PositionAndStyleCard(
-    settings: NavSettings,
-    onSelectDockEdge: (NavDockEdge) -> Unit,
-    onSelectBarAlignment: (NavBarAlignment) -> Unit,
-    onSelectBarStyle: (NavBarStyle) -> Unit,
-    onSelectThemeMode: (NavThemeMode) -> Unit
-) {
-    CockpitCard {
-        SectionTitle(stringResource(R.string.section_position_style))
-        Spacer(Modifier.height(10.dp))
-
-        SubLabel(stringResource(R.string.label_dock_edge))
-        Spacer(Modifier.height(6.dp))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            SelectChip(
-                text = stringResource(R.string.edge_bottom),
-                selected = settings.dockEdge == NavDockEdge.BOTTOM,
-                onClick = { onSelectDockEdge(NavDockEdge.BOTTOM) }
-            )
-            SelectChip(
-                text = stringResource(R.string.edge_left),
-                selected = settings.dockEdge == NavDockEdge.LEFT,
-                onClick = { onSelectDockEdge(NavDockEdge.LEFT) }
-            )
-            SelectChip(
-                text = stringResource(R.string.edge_right),
-                selected = settings.dockEdge == NavDockEdge.RIGHT,
-                onClick = { onSelectDockEdge(NavDockEdge.RIGHT) }
-            )
-            SelectChip(
-                text = stringResource(R.string.edge_floating),
-                selected = settings.dockEdge == NavDockEdge.FLOATING,
-                onClick = { onSelectDockEdge(NavDockEdge.FLOATING) }
-            )
-        }
-
-        if (settings.dockEdge == NavDockEdge.FLOATING) {
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = stringResource(R.string.hint_floating_drag),
-                color = CockpitColors.AccentCyan,
-                fontSize = 12.sp
-            )
-        } else {
-            Spacer(Modifier.height(12.dp))
-            SubLabel(stringResource(R.string.label_bar_alignment))
-            Spacer(Modifier.height(6.dp))
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                SelectChip(
-                    text = stringResource(R.string.align_left_corner),
-                    selected = settings.barAlignment == NavBarAlignment.LEFT_CORNER,
-                    onClick = { onSelectBarAlignment(NavBarAlignment.LEFT_CORNER) }
-                )
-                SelectChip(
-                    text = stringResource(R.string.align_center),
-                    selected = settings.barAlignment == NavBarAlignment.CENTER,
-                    onClick = { onSelectBarAlignment(NavBarAlignment.CENTER) }
-                )
-                SelectChip(
-                    text = stringResource(R.string.align_right_corner),
-                    selected = settings.barAlignment == NavBarAlignment.RIGHT_CORNER,
-                    onClick = { onSelectBarAlignment(NavBarAlignment.RIGHT_CORNER) }
-                )
-            }
-        }
-
-        Spacer(Modifier.height(12.dp))
-        SubLabel(stringResource(R.string.label_bar_style))
-        Spacer(Modifier.height(6.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SelectChip(
-                text = stringResource(R.string.style_full_strip),
-                selected = settings.barStyle == NavBarStyle.FULL_STRIP,
-                onClick = { onSelectBarStyle(NavBarStyle.FULL_STRIP) }
-            )
-            SelectChip(
-                text = stringResource(R.string.style_capsule),
-                selected = settings.barStyle == NavBarStyle.CAPSULE_PILL,
-                onClick = { onSelectBarStyle(NavBarStyle.CAPSULE_PILL) }
-            )
-        }
-
-        Spacer(Modifier.height(12.dp))
-        SubLabel(stringResource(R.string.label_theme_mode))
-        Spacer(Modifier.height(6.dp))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            SelectChip(
-                text = stringResource(R.string.theme_transparent),
-                selected = settings.themeMode == NavThemeMode.TRANSPARENT,
-                onClick = { onSelectThemeMode(NavThemeMode.TRANSPARENT) }
-            )
-            SelectChip(
-                text = stringResource(R.string.theme_dark),
-                selected = settings.themeMode == NavThemeMode.DARK_COCKPIT,
-                onClick = { onSelectThemeMode(NavThemeMode.DARK_COCKPIT) }
-            )
-            SelectChip(
-                text = stringResource(R.string.theme_light),
-                selected = settings.themeMode == NavThemeMode.LIGHT_DAY,
-                onClick = { onSelectThemeMode(NavThemeMode.LIGHT_DAY) }
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun SmartButtonsCard(
-    settings: NavSettings,
-    defaultLauncherLabel: String?,
-    installedApps: List<InstalledAppItem>,
-    effectivePinnedPackages: List<String>,
-    onSelectKeyLayoutMode: (NavKeyLayoutMode) -> Unit,
-    onSelectButtonOrder: (NavButtonOrder) -> Unit,
-    onToggleAllApps: (Boolean) -> Unit,
-    onSelectAllAppsBehavior: (NavAllAppsBehavior) -> Unit,
-    onToggleColoredIcons: (Boolean) -> Unit,
-    onSelectQuickAppsMode: (NavQuickAppsMode) -> Unit,
-    onSelectRecentCount: (Int) -> Unit,
-    onOpenSlotPicker: (Int) -> Unit,
-    onRemovePinnedApp: (String) -> Unit,
-    onMovePinnedApp: (Int, Int) -> Unit,
-    onToggleDoubleTapRecents: (Boolean) -> Unit,
-    onSelectHomeLongPress: (NavHomeLongPressAction) -> Unit
-) {
-    CockpitCard {
-        SectionTitle(stringResource(R.string.section_buttons))
-        Spacer(Modifier.height(10.dp))
-
-        SubLabel(stringResource(R.string.label_key_layout))
-        Spacer(Modifier.height(6.dp))
-        Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            SelectChip(
-                text = stringResource(R.string.keys_four_mode),
-                selected = settings.keyLayoutMode == NavKeyLayoutMode.FOUR_KEYS,
-                onClick = { onSelectKeyLayoutMode(NavKeyLayoutMode.FOUR_KEYS) }
-            )
-            SelectChip(
-                text = stringResource(R.string.keys_three_mode),
-                selected = settings.keyLayoutMode == NavKeyLayoutMode.THREE_KEYS,
-                onClick = { onSelectKeyLayoutMode(NavKeyLayoutMode.THREE_KEYS) }
-            )
-        }
-
-        Spacer(Modifier.height(12.dp))
-        SubLabel(stringResource(R.string.label_button_order))
-        Spacer(Modifier.height(6.dp))
-        Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            SelectChip(
-                text = stringResource(R.string.order_standard),
-                selected = settings.buttonOrder == NavButtonOrder.BACK_HOME_THIRD,
-                onClick = { onSelectButtonOrder(NavButtonOrder.BACK_HOME_THIRD) }
-            )
-            SelectChip(
-                text = stringResource(R.string.order_reversed),
-                selected = settings.buttonOrder == NavButtonOrder.THIRD_HOME_BACK,
-                onClick = { onSelectButtonOrder(NavButtonOrder.THIRD_HOME_BACK) }
-            )
-        }
-
-        Spacer(Modifier.height(12.dp))
-        SwitchSettingRow(
-            title = stringResource(R.string.toggle_all_apps_button),
-            checked = settings.showAllAppsButton,
-            onCheckedChange = onToggleAllApps
-        )
-
-        if (settings.showAllAppsButton) {
-            Spacer(Modifier.height(6.dp))
-            SubLabel(stringResource(R.string.label_all_apps_behavior))
-            Spacer(Modifier.height(6.dp))
-            val defaultLabelText = if (!defaultLauncherLabel.isNullOrBlank()) {
-                stringResource(R.string.all_apps_default_launcher, defaultLauncherLabel)
-            } else {
-                stringResource(R.string.all_apps_default_launcher_generic)
-            }
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                SelectChip(
-                    text = defaultLabelText,
-                    selected = settings.allAppsBehavior == NavAllAppsBehavior.DEFAULT_LAUNCHER_FIRST,
-                    onClick = { onSelectAllAppsBehavior(NavAllAppsBehavior.DEFAULT_LAUNCHER_FIRST) }
-                )
-                SelectChip(
-                    text = stringResource(R.string.all_apps_nav_grid),
-                    selected = settings.allAppsBehavior == NavAllAppsBehavior.NAV_CONNECT_GRID,
-                    onClick = { onSelectAllAppsBehavior(NavAllAppsBehavior.NAV_CONNECT_GRID) }
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-        }
-
-        SwitchSettingRow(
-            title = stringResource(R.string.toggle_colored_icons),
-            checked = settings.coloredIcons,
-            onCheckedChange = onToggleColoredIcons
-        )
-
-        Spacer(Modifier.height(12.dp))
-        SubLabel(stringResource(R.string.label_quick_apps_mode))
-        Spacer(Modifier.height(6.dp))
-        Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            SelectChip(
-                text = stringResource(R.string.quick_mode_pinned),
-                selected = settings.quickAppsMode == NavQuickAppsMode.PINNED && settings.recentAppsCount > 0,
-                onClick = { onSelectQuickAppsMode(NavQuickAppsMode.PINNED) }
-            )
-            SelectChip(
-                text = stringResource(R.string.quick_mode_recent),
-                selected = settings.quickAppsMode == NavQuickAppsMode.RECENT && settings.recentAppsCount > 0,
-                onClick = { onSelectQuickAppsMode(NavQuickAppsMode.RECENT) }
-            )
-            SelectChip(
-                text = stringResource(R.string.recent_count_off),
-                selected = settings.recentAppsCount == 0,
-                onClick = { onSelectRecentCount(0) }
-            )
-        }
-
-        if (settings.recentAppsCount > 0) {
-            Spacer(Modifier.height(10.dp))
-            SubLabel(stringResource(R.string.label_recent_apps_count))
-            Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SelectChip(
-                    text = stringResource(R.string.recent_count_3),
-                    selected = settings.recentAppsCount == 3,
-                    onClick = { onSelectRecentCount(3) }
-                )
-                SelectChip(
-                    text = stringResource(R.string.recent_count_4),
-                    selected = settings.recentAppsCount == 4,
-                    onClick = { onSelectRecentCount(4) }
-                )
-            }
-
-            if (settings.quickAppsMode == NavQuickAppsMode.PINNED) {
-                Spacer(Modifier.height(10.dp))
-                PinnedAppsSlotsEditor(
-                    slotCount = settings.recentAppsCount,
-                    installedApps = installedApps,
-                    pinnedPackages = effectivePinnedPackages,
-                    onOpenSlotPicker = onOpenSlotPicker,
-                    onRemovePinnedApp = onRemovePinnedApp,
-                    onMovePinnedApp = onMovePinnedApp
-                )
-            }
-        }
-
-        Spacer(Modifier.height(12.dp))
-        SwitchSettingRow(
-            title = stringResource(R.string.toggle_double_tap_recents),
-            checked = settings.doubleTapRecentsSwitch,
-            onCheckedChange = onToggleDoubleTapRecents
-        )
-
-        Spacer(Modifier.height(10.dp))
-        SubLabel(stringResource(R.string.label_home_long_press))
-        Spacer(Modifier.height(6.dp))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            SelectChip(
-                text = stringResource(R.string.home_hold_notifications),
-                selected = settings.homeLongPressAction == NavHomeLongPressAction.NOTIFICATIONS,
-                onClick = { onSelectHomeLongPress(NavHomeLongPressAction.NOTIFICATIONS) }
-            )
-            SelectChip(
-                text = stringResource(R.string.home_hold_quick_settings),
-                selected = settings.homeLongPressAction == NavHomeLongPressAction.QUICK_SETTINGS,
-                onClick = { onSelectHomeLongPress(NavHomeLongPressAction.QUICK_SETTINGS) }
-            )
-            SelectChip(
-                text = stringResource(R.string.home_hold_voice),
-                selected = settings.homeLongPressAction == NavHomeLongPressAction.VOICE_ASSISTANT,
-                onClick = { onSelectHomeLongPress(NavHomeLongPressAction.VOICE_ASSISTANT) }
-            )
-            SelectChip(
-                text = stringResource(R.string.home_hold_nav_settings),
-                selected = settings.homeLongPressAction == NavHomeLongPressAction.OPEN_NAV_SETTINGS,
-                onClick = { onSelectHomeLongPress(NavHomeLongPressAction.OPEN_NAV_SETTINGS) }
-            )
-        }
-    }
-}
-
-@Composable
-private fun PinnedAppsSlotsEditor(
-    slotCount: Int,
-    installedApps: List<InstalledAppItem>,
-    pinnedPackages: List<String>,
-    onOpenSlotPicker: (Int) -> Unit,
-    onRemovePinnedApp: (String) -> Unit,
-    onMovePinnedApp: (Int, Int) -> Unit
-) {
-    val appMap = remember(installedApps) { installedApps.associateBy { it.packageName } }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(
-            text = stringResource(R.string.hint_pinned_slots),
-            color = CockpitColors.AccentCyan,
-            fontSize = 12.sp
-        )
-        for (idx in 0 until slotCount) {
-            val pkg = pinnedPackages.getOrNull(idx)
-            val app = pkg?.let { appMap[it] }
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable { onOpenSlotPicker(idx) },
-                shape = RoundedCornerShape(12.dp),
-                color = CockpitColors.SurfaceElevated,
-                border = BorderStroke(1.dp, CockpitColors.SurfaceStroke)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    if (app != null) {
-                        val bmp = remember(app.packageName) {
-                            app.icon.toBitmap(width = 72, height = 72).asImageBitmap()
-                        }
-                        Image(
-                            bitmap = bmp,
-                            contentDescription = app.label,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(CircleShape)
-                        )
-                        Text(
-                            text = app.label,
-                            color = CockpitColors.TextPrimary,
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        if (idx > 0) {
-                            IconButton(
-                                onClick = { onMovePinnedApp(idx, -1) },
-                                modifier = Modifier.size(30.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                                    contentDescription = stringResource(R.string.cd_move_left),
-                                    tint = CockpitColors.TextSecondary
-                                )
-                            }
-                        }
-                        if (idx < pinnedPackages.lastIndex) {
-                            IconButton(
-                                onClick = { onMovePinnedApp(idx, 1) },
-                                modifier = Modifier.size(30.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                    contentDescription = stringResource(R.string.cd_move_right),
-                                    tint = CockpitColors.TextSecondary
-                                )
-                            }
-                        }
-                        IconButton(
-                            onClick = { onRemovePinnedApp(app.packageName) },
-                            modifier = Modifier.size(30.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = stringResource(R.string.cd_remove_pinned),
-                                tint = CockpitColors.WarningAmber
-                            )
-                        }
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(CockpitColors.AccentPrimary.copy(alpha = 0.16f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Add,
-                                contentDescription = null,
-                                tint = CockpitColors.AccentCyan,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                        Text(
-                            text = stringResource(R.string.slot_pick_app, idx + 1),
-                            color = CockpitColors.TextSecondary,
-                            fontSize = 13.sp,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ClockRoadHolidayVoiceCard(
-    settings: NavSettings,
-    isServiceReady: Boolean,
-    roadLabel: String?,
-    hasLocationPermission: Boolean,
-    onToggleClock: (Boolean) -> Unit,
-    onSelectTopBannerMode: (TopBannerMode) -> Unit,
-    onFlipIntervalChange: (Int) -> Unit,
-    onToggleHalfHourVoice: (Boolean) -> Unit,
-    onRequestLocation: () -> Unit,
-    onRefreshRoad: () -> Unit,
-    onTestSpeakTime: () -> Unit
-) {
-    CockpitCard {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Schedule,
-                contentDescription = null,
-                tint = CockpitColors.AccentCyan,
-                modifier = Modifier.size(20.dp)
-            )
-            SectionTitle(stringResource(R.string.section_clock_road_voice))
-        }
-        Spacer(Modifier.height(6.dp))
-        SwitchSettingRow(
-            title = stringResource(R.string.toggle_clock_button),
-            checked = settings.showClock,
-            onCheckedChange = onToggleClock
-        )
-        if (settings.showClock) {
-            Spacer(Modifier.height(6.dp))
-            SubLabel(stringResource(R.string.label_top_banner_mode))
-            Spacer(Modifier.height(6.dp))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                SelectChip(
-                    text = stringResource(R.string.top_banner_smart_auto),
-                    selected = settings.topBannerMode == TopBannerMode.SMART_AUTO,
-                    onClick = { onSelectTopBannerMode(TopBannerMode.SMART_AUTO) }
-                )
-                SelectChip(
-                    text = stringResource(R.string.top_banner_road_only),
-                    selected = settings.topBannerMode == TopBannerMode.ROAD_ONLY,
-                    onClick = { onSelectTopBannerMode(TopBannerMode.ROAD_ONLY) }
-                )
-                SelectChip(
-                    text = stringResource(R.string.top_banner_holiday_only),
-                    selected = settings.topBannerMode == TopBannerMode.HOLIDAY_ONLY,
-                    onClick = { onSelectTopBannerMode(TopBannerMode.HOLIDAY_ONLY) }
-                )
-                SelectChip(
-                    text = stringResource(R.string.top_banner_off),
-                    selected = settings.topBannerMode == TopBannerMode.OFF,
-                    onClick = { onSelectTopBannerMode(TopBannerMode.OFF) }
-                )
-            }
-
-            if (settings.topBannerMode == TopBannerMode.SMART_AUTO) {
-                Spacer(Modifier.height(6.dp))
-                TuningSlider(
-                    label = stringResource(R.string.slider_clock_flip_sec, settings.clockFlipIntervalSec),
-                    value = settings.clockFlipIntervalSec.toFloat(),
-                    range = NavSettings.MIN_CLOCK_FLIP_SEC.toFloat()..NavSettings.MAX_CLOCK_FLIP_SEC.toFloat(),
-                    onValueChange = { onFlipIntervalChange(it.roundToInt()) }
-                )
-            }
-
-            if (settings.topBannerMode == TopBannerMode.SMART_AUTO ||
-                settings.topBannerMode == TopBannerMode.ROAD_ONLY
-            ) {
-                Spacer(Modifier.height(6.dp))
-                val roadSummary = if (!roadLabel.isNullOrBlank()) {
-                    stringResource(R.string.road_live_summary, roadLabel)
-                } else {
-                    stringResource(R.string.road_waiting_summary)
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = roadSummary,
-                        color = CockpitColors.AccentCyan,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedButton(
-                        onClick = onRefreshRoad,
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, CockpitColors.SurfaceStroke)
-                    ) {
-                        Text(stringResource(R.string.btn_refresh_road), fontSize = 12.sp, color = CockpitColors.TextPrimary)
-                    }
-                }
-                if (!hasLocationPermission) {
-                    Spacer(Modifier.height(6.dp))
-                    OutlinedButton(
-                        onClick = onRequestLocation,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, CockpitColors.AccentCyan.copy(alpha = 0.45f))
-                    ) {
-                        Text(
-                            text = stringResource(R.string.btn_grant_road_location),
-                            color = CockpitColors.AccentCyan,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-            }
-        }
-
-        Spacer(Modifier.height(8.dp))
-        SwitchSettingRow(
-            title = stringResource(R.string.toggle_half_hour_voice),
-            checked = settings.halfHourVoiceChime,
-            onCheckedChange = onToggleHalfHourVoice
-        )
-        Text(
-            text = stringResource(R.string.hint_half_hour_voice),
-            color = CockpitColors.TextSecondary,
-            fontSize = 12.sp,
-            lineHeight = 17.sp
-        )
-        if (isServiceReady) {
-            Spacer(Modifier.height(8.dp))
-            OutlinedButton(
-                onClick = onTestSpeakTime,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(44.dp),
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, CockpitColors.AccentCyan.copy(alpha = 0.55f))
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.RecordVoiceOver,
-                    contentDescription = null,
-                    tint = CockpitColors.AccentCyan,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = stringResource(R.string.btn_test_speak_time),
-                    color = CockpitColors.TextPrimary,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun SplitPairCard(
-    settings: NavSettings,
-    isServiceReady: Boolean,
-    installedApps: List<InstalledAppItem>,
-    splitPair: Pair<String?, String?>,
-    onToggleEnabled: (Boolean) -> Unit,
-    onSelectPosition: (NavSplitPairShortcutPosition) -> Unit,
-    onOpenPrimaryPicker: () -> Unit,
-    onOpenSecondaryPicker: () -> Unit,
-    onSwap: () -> Unit,
-    onTestLaunch: () -> Unit
-) {
-    val appMap = remember(installedApps) { installedApps.associateBy { it.packageName } }
-    val primaryApp = splitPair.first?.let { appMap[it] }
-    val secondaryApp = splitPair.second?.let { appMap[it] }
-
-    CockpitCard {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.ViewAgenda,
-                    contentDescription = null,
-                    tint = Color(0xFFC084FC),
-                    modifier = Modifier.size(20.dp)
-                )
-                SectionTitle(stringResource(R.string.section_split_pair))
-            }
-            Switch(
-                checked = settings.splitPairEnabled,
-                onCheckedChange = onToggleEnabled,
-                colors = SwitchDefaults.colors(checkedTrackColor = CockpitColors.AccentPrimary)
-            )
-        }
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = stringResource(R.string.split_pair_desc),
-            color = CockpitColors.TextSecondary,
-            fontSize = 12.sp,
-            lineHeight = 17.sp
-        )
-
-        if (settings.splitPairEnabled) {
-            Spacer(Modifier.height(10.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                SplitSlotChip(
-                    slotTitle = stringResource(R.string.split_slot_left),
-                    app = primaryApp,
-                    modifier = Modifier.weight(1f),
-                    onClick = onOpenPrimaryPicker
-                )
-                IconButton(
-                    onClick = onSwap,
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(CockpitColors.TonalButtonBg)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.SwapHoriz,
-                        contentDescription = stringResource(R.string.cd_swap_split),
-                        tint = CockpitColors.AccentCyan
-                    )
-                }
-                SplitSlotChip(
-                    slotTitle = stringResource(R.string.split_slot_right),
-                    app = secondaryApp,
-                    modifier = Modifier.weight(1f),
-                    onClick = onOpenSecondaryPicker
-                )
-            }
-
-            Spacer(Modifier.height(10.dp))
-            SubLabel(stringResource(R.string.label_split_shortcut_pos))
-            Spacer(Modifier.height(6.dp))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                SelectChip(
-                    text = stringResource(R.string.split_pos_near_apps),
-                    selected = settings.splitPairShortcutPosition == NavSplitPairShortcutPosition.NEAR_QUICK_APPS,
-                    onClick = { onSelectPosition(NavSplitPairShortcutPosition.NEAR_QUICK_APPS) }
-                )
-                SelectChip(
-                    text = stringResource(R.string.split_pos_near_nav),
-                    selected = settings.splitPairShortcutPosition == NavSplitPairShortcutPosition.NEAR_NAV_KEYS,
-                    onClick = { onSelectPosition(NavSplitPairShortcutPosition.NEAR_NAV_KEYS) }
-                )
-                SelectChip(
-                    text = stringResource(R.string.split_pos_long_press),
-                    selected = settings.splitPairShortcutPosition == NavSplitPairShortcutPosition.LONG_PRESS_ONLY,
-                    onClick = { onSelectPosition(NavSplitPairShortcutPosition.LONG_PRESS_ONLY) }
-                )
-            }
-
-            if (isServiceReady && primaryApp != null && secondaryApp != null) {
-                Spacer(Modifier.height(10.dp))
-                OutlinedButton(
-                    onClick = onTestLaunch,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(44.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, Color(0xFFC084FC).copy(alpha = 0.65f))
-                ) {
-                    Text(
-                        text = stringResource(R.string.btn_test_split_pair, primaryApp.label, secondaryApp.label),
-                        color = CockpitColors.TextPrimary,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SplitSlotChip(
-    slotTitle: String,
-    app: InstalledAppItem?,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    Surface(
-        modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
-        color = CockpitColors.SurfaceElevated,
-        border = BorderStroke(1.dp, CockpitColors.SurfaceStroke)
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            if (app != null) {
-                val bmp = remember(app.packageName) {
-                    app.icon.toBitmap(width = 64, height = 64).asImageBitmap()
-                }
-                Image(
-                    bitmap = bmp,
-                    contentDescription = app.label,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(CircleShape)
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .background(CockpitColors.AccentPrimary.copy(alpha = 0.16f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = null,
-                        tint = CockpitColors.AccentCyan,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = slotTitle,
-                    color = CockpitColors.TextSecondary,
-                    fontSize = 10.5.sp,
-                    maxLines = 1
-                )
-                Text(
-                    text = app?.label ?: stringResource(R.string.split_slot_empty),
-                    color = CockpitColors.TextPrimary,
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ErgonomicsCard(
-    settings: NavSettings,
-    onThicknessChange: (Int) -> Unit,
-    onIconSizeChange: (Int) -> Unit,
-    onSpacingChange: (Int) -> Unit,
-    onOpacityChange: (Int) -> Unit,
-    onToggleCollapseButton: (Boolean) -> Unit,
-    onToggleHaptic: (Boolean) -> Unit,
-    onResetDefaults: () -> Unit
-) {
-    CockpitCard {
-        SectionTitle(stringResource(R.string.section_ergonomics))
-        Spacer(Modifier.height(10.dp))
-
-        TuningSlider(
-            label = stringResource(R.string.slider_thickness, settings.barThicknessDp),
-            value = settings.barThicknessDp.toFloat(),
-            range = NavSettings.MIN_THICKNESS_DP.toFloat()..NavSettings.MAX_THICKNESS_DP.toFloat(),
-            onValueChange = { onThicknessChange(it.roundToInt()) }
-        )
-        TuningSlider(
-            label = stringResource(R.string.slider_icon_size, settings.iconSizeDp),
-            value = settings.iconSizeDp.toFloat(),
-            range = NavSettings.MIN_ICON_SIZE_DP.toFloat()..NavSettings.MAX_ICON_SIZE_DP.toFloat(),
-            onValueChange = { onIconSizeChange(it.roundToInt()) }
-        )
-        TuningSlider(
-            label = stringResource(R.string.slider_spacing, settings.buttonSpacingDp),
-            value = settings.buttonSpacingDp.toFloat(),
-            range = NavSettings.MIN_SPACING_DP.toFloat()..NavSettings.MAX_SPACING_DP.toFloat(),
-            onValueChange = { onSpacingChange(it.roundToInt()) }
-        )
-        TuningSlider(
-            label = stringResource(R.string.slider_opacity, settings.bgOpacityPercent),
-            value = settings.bgOpacityPercent.toFloat(),
-            range = NavSettings.MIN_OPACITY_PERCENT.toFloat()..NavSettings.MAX_OPACITY_PERCENT.toFloat(),
-            onValueChange = { onOpacityChange(it.roundToInt()) }
-        )
-
-        Spacer(Modifier.height(6.dp))
-        SwitchSettingRow(
-            title = stringResource(R.string.toggle_collapse_btn),
-            checked = settings.showCollapseButton,
-            onCheckedChange = onToggleCollapseButton
-        )
-        SwitchSettingRow(
-            title = stringResource(R.string.toggle_haptic),
-            checked = settings.hapticEnabled,
-            onCheckedChange = onToggleHaptic
-        )
-
-        Spacer(Modifier.height(10.dp))
-        OutlinedButton(
-            onClick = onResetDefaults,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(44.dp),
-            shape = RoundedCornerShape(12.dp),
-            border = BorderStroke(1.dp, CockpitColors.SurfaceStroke)
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Refresh,
-                contentDescription = null,
-                tint = CockpitColors.TextSecondary,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = stringResource(R.string.btn_reset_defaults),
-                color = CockpitColors.TextSecondary,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-        }
-    }
-}
-
-@Composable
-private fun GesturesTipCard() {
-    CockpitCard {
-        SectionTitle(stringResource(R.string.section_gestures_tip))
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = stringResource(R.string.gestures_tip_body),
-            color = CockpitColors.TextSecondary,
-            fontSize = 12.5.sp,
-            lineHeight = 19.sp
-        )
-    }
-}
-
 @Composable
 private fun AuthorFooterCard(
     state: NavDashboardUiState,
     onUpdateButtonClick: () -> Unit
 ) {
+    val palette = LocalApplePalette.current
     val hasUpdate = state.availableUpdate != null
-    CockpitCard {
+    AppleInsetCard {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Image(
                 painter = painterResource(R.drawable.ic_launcher_fg),
                 contentDescription = stringResource(R.string.app_name),
                 modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(9.dp))
                     .background(Color(0xFF0A111F))
             )
             Column(modifier = Modifier.weight(1f)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
                         text = stringResource(R.string.app_name),
-                        color = CockpitColors.TextPrimary,
-                        fontSize = 14.5.sp,
-                        fontWeight = FontWeight.Bold,
+                        color = palette.textPrimary,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.SemiBold,
                         maxLines = 1
                     )
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = CockpitColors.AccentPrimary.copy(alpha = 0.16f)
+                        shape = RoundedCornerShape(6.dp),
+                        color = palette.accentBlue.copy(alpha = 0.15f)
                     ) {
                         Text(
                             text = "v${BuildConfig.VERSION_NAME}",
-                            color = CockpitColors.AccentCyan,
-                            fontSize = 11.sp,
+                            color = palette.accentBlue,
+                            fontSize = 10.5.sp,
                             fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
                         )
                     }
                 }
                 Text(
                     text = stringResource(R.string.author_name_date, BuildConfig.BUILD_DATE),
-                    color = CockpitColors.TextSecondary,
-                    fontSize = 12.sp,
+                    color = palette.textSecondary,
+                    fontSize = 11.5.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Button(
-                onClick = onUpdateButtonClick,
-                enabled = !state.isCheckingUpdate,
-                shape = RoundedCornerShape(10.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (hasUpdate) CockpitColors.AccentPrimary else CockpitColors.TonalButtonBg,
-                    contentColor = if (hasUpdate) Color.White else CockpitColors.TextPrimary
-                ),
-                modifier = Modifier.heightIn(min = 40.dp)
+            Surface(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable(enabled = !state.isCheckingUpdate, onClick = onUpdateButtonClick),
+                shape = CircleShape,
+                color = if (hasUpdate) palette.accentBlue else palette.segmentTrack
             ) {
                 Text(
                     text = when {
@@ -2415,18 +2048,147 @@ private fun AuthorFooterCard(
                         hasUpdate -> stringResource(R.string.btn_update_now)
                         else -> stringResource(R.string.btn_check_update)
                     },
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.SemiBold
+                    color = if (hasUpdate) Color.White else palette.accentBlue,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
                 )
             }
         }
         if (state.updateStatusMessage == "up_to_date" && !hasUpdate) {
-            Spacer(Modifier.height(6.dp))
+            HorizontalDivider(thickness = 0.5.dp, color = palette.separator)
             Text(
                 text = stringResource(R.string.update_up_to_date),
-                color = CockpitColors.SuccessGreen,
-                fontSize = 11.5.sp
+                color = palette.systemGreen,
+                fontSize = 11.5.sp,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
             )
+        }
+    }
+}
+
+@Composable
+private fun PinnedAppPickerDialog(
+    title: String,
+    installedApps: List<InstalledAppItem>,
+    highlightedPackages: List<String>,
+    onPick: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val palette = LocalApplePalette.current
+    var query by remember { mutableStateOf("") }
+    val filtered = remember(installedApps, query) {
+        val q = query.trim()
+        if (q.isEmpty()) installedApps else installedApps.filter { it.label.contains(q, ignoreCase = true) }
+    }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 520.dp),
+            shape = RoundedCornerShape(20.dp),
+            color = palette.cardSurface
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = title,
+                        color = palette.textPrimary,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    IconButton(onClick = onDismiss) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = stringResource(R.string.cd_close_drawer),
+                            tint = palette.textSecondary
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = {
+                        Text(
+                            text = stringResource(R.string.all_apps_search_hint),
+                            color = palette.textSecondary,
+                            fontSize = 13.sp
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = null,
+                            tint = palette.textSecondary
+                        )
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = palette.accentBlue,
+                        unfocusedBorderColor = palette.separator,
+                        focusedTextColor = palette.textPrimary,
+                        unfocusedTextColor = palette.textPrimary,
+                        focusedContainerColor = palette.cardElevated,
+                        unfocusedContainerColor = palette.cardElevated
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(10.dp))
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(3),
+                    contentPadding = PaddingValues(bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f, fill = false)
+                ) {
+                    items(filtered, key = { it.packageName }) { app ->
+                        val isPinned = app.packageName in highlightedPackages
+                        val bitmap = remember(app.packageName) {
+                            app.icon.toBitmap(width = 84, height = 84).asImageBitmap()
+                        }
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable { onPick(app.packageName) },
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (isPinned) palette.accentBlue.copy(alpha = 0.2f) else palette.cardElevated,
+                            border = BorderStroke(
+                                width = if (isPinned) 1.5.dp else 0.5.dp,
+                                color = if (isPinned) palette.accentBlue else palette.separator
+                            )
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Image(
+                                    bitmap = bitmap,
+                                    contentDescription = app.label,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.size(38.dp).clip(CircleShape)
+                                )
+                                Spacer(Modifier.height(5.dp))
+                                Text(
+                                    text = app.label,
+                                    color = palette.textPrimary,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -2437,11 +2199,12 @@ private fun ConnectUpdateDialog(
     onUpdateClick: () -> Unit,
     onLaterClick: () -> Unit
 ) {
+    val palette = LocalApplePalette.current
     AlertDialog(
         onDismissRequest = onLaterClick,
-        containerColor = Color(0xFF141821),
-        titleContentColor = CockpitColors.TextPrimary,
-        textContentColor = CockpitColors.TextSecondary,
+        containerColor = palette.cardSurface,
+        titleContentColor = palette.textPrimary,
+        textContentColor = palette.textSecondary,
         title = {
             Text(
                 text = stringResource(R.string.update_dialog_title, update.latestVersion),
@@ -2457,14 +2220,14 @@ private fun ConnectUpdateDialog(
                         update.currentVersion,
                         update.latestVersion
                     ),
-                    color = CockpitColors.AccentCyan,
+                    color = palette.accentBlue,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold
                 )
                 if (update.releaseNotes.isNotBlank()) {
                     Text(
                         text = update.releaseNotes,
-                        color = CockpitColors.TextSecondary,
+                        color = palette.textSecondary,
                         fontSize = 12.5.sp,
                         lineHeight = 18.sp
                     )
@@ -2474,138 +2237,15 @@ private fun ConnectUpdateDialog(
         confirmButton = {
             Button(
                 onClick = onUpdateClick,
-                colors = ButtonDefaults.buttonColors(containerColor = CockpitColors.AccentPrimary)
+                colors = ButtonDefaults.buttonColors(containerColor = palette.accentBlue)
             ) {
                 Text(stringResource(R.string.btn_update_now))
             }
         },
         dismissButton = {
             TextButton(onClick = onLaterClick) {
-                Text(stringResource(R.string.btn_update_later), color = CockpitColors.TextSecondary)
+                Text(stringResource(R.string.btn_update_later), color = palette.textSecondary)
             }
         }
     )
-}
-
-@Composable
-private fun CockpitCard(content: @Composable () -> Unit) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = CockpitColors.SurfaceCard,
-        border = BorderStroke(1.dp, CockpitColors.SurfaceStroke)
-    ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            content()
-        }
-    }
-}
-
-@Composable
-private fun SectionTitle(text: String) {
-    Text(
-        text = text,
-        color = CockpitColors.TextPrimary,
-        fontSize = 15.sp,
-        fontWeight = FontWeight.Bold
-    )
-}
-
-@Composable
-private fun SubLabel(text: String) {
-    Text(
-        text = text,
-        color = CockpitColors.TextSecondary,
-        fontSize = 12.5.sp,
-        fontWeight = FontWeight.Medium
-    )
-}
-
-@Composable
-private fun SelectChip(
-    text: String,
-    selected: Boolean,
-    onClick: () -> Unit
-) {
-    Surface(
-        modifier = Modifier
-            .height(42.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(12.dp),
-        color = if (selected) CockpitColors.AccentPrimary.copy(alpha = 0.22f) else CockpitColors.TonalButtonBg,
-        border = BorderStroke(
-            width = if (selected) 1.5.dp else 1.dp,
-            color = if (selected) CockpitColors.AccentCyan else CockpitColors.SurfaceStroke
-        )
-    ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.padding(horizontal = 14.dp)
-        ) {
-            Text(
-                text = text,
-                color = if (selected) CockpitColors.TextPrimary else CockpitColors.TextSecondary,
-                fontSize = 13.sp,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                maxLines = 1
-            )
-        }
-    }
-}
-
-@Composable
-private fun TuningSlider(
-    label: String,
-    value: Float,
-    range: ClosedFloatingPointRange<Float>,
-    onValueChange: (Float) -> Unit
-) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = label,
-            color = CockpitColors.TextPrimary,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium
-        )
-        Slider(
-            value = value,
-            onValueChange = onValueChange,
-            valueRange = range,
-            colors = SliderDefaults.colors(
-                thumbColor = CockpitColors.AccentCyan,
-                activeTrackColor = CockpitColors.AccentPrimary,
-                inactiveTrackColor = CockpitColors.SurfaceElevated
-            )
-        )
-    }
-}
-
-@Composable
-private fun SwitchSettingRow(
-    title: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text(
-            text = title,
-            color = CockpitColors.TextPrimary,
-            fontSize = 13.5.sp,
-            modifier = Modifier
-                .weight(1f)
-                .padding(end = 10.dp)
-        )
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(checkedTrackColor = CockpitColors.AccentPrimary)
-        )
-    }
 }

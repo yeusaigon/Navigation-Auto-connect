@@ -159,6 +159,28 @@
     <string name="keep_alive_hint">Settings is hidden from Recents. Allow unrestricted background running (and whitelist Nav Connect in your head-unit memory cleaner if present) so Clear All never kills the bar.</string>
     <string name="btn_allow_keep_alive">Allow unrestricted background</string>
 
+    <string name="settings_title">Settings</string>
+    <string name="settings_subtitle">Nav Connect · Car Head Unit</string>
+    <string name="tab_appearance">Bar &amp; Layout</string>
+    <string name="tab_buttons">Keys &amp; Apps</string>
+    <string name="tab_clock_road">Clock &amp; Road</string>
+    <string name="tab_system">Safety &amp; System</string>
+    <string name="theme_apple_dark">Dark</string>
+    <string name="theme_apple_light">Light</string>
+    <string name="section_apple_customize">Customize</string>
+    <string name="section_apple_bar_shape">Position &amp; Appearance</string>
+    <string name="section_apple_size">Sizing</string>
+    <string name="section_apple_nav_keys">Navigation Keys</string>
+    <string name="section_apple_apps_split">App Shortcuts &amp; Split Pair</string>
+    <string name="section_apple_clock_top">Digital Clock &amp; Top Line</string>
+    <string name="section_apple_voice">Voice Time Chime</string>
+    <string name="section_apple_protection">Background &amp; Haptics</string>
+    <string name="action_speak_now">Test</string>
+    <string name="action_test_split">Launch</string>
+    <string name="action_keep_alive_ok">Active</string>
+    <string name="action_keep_alive_allow">Allow</string>
+    <string name="action_reset_now">Reset</string>
+
     <string name="author_name_date">Phan Minh Trí · %1$s</string>
     <string name="btn_check_update">Check</string>
     <string name="btn_checking_update">Checking…</string>

@@ -2,7 +2,9 @@
 
 Thanh điều hướng buồng lái trong suốt `0%` dành cho **đầu màn hình Android trên xe hơi**, thuộc hệ sinh thái **Connect Open** (`Phan Minh Trí`).
 
-## Tính năng nổi bật (`v1.8.0`)
+## Tính năng nổi bật (`v1.9.0`)
+- **Giao diện Cài đặt phong cách Apple System Settings (Sáng / Tối):**
+  - Bố cục **Sidebar 4 mục + danh sách Inset Grouped** siêu tinh gọn, **khung xem trước trực tiếp neo cố định trên đỉnh**, công tắc iOS xanh lá, thanh gạt Segmented Control và đường kẻ `0.5dp`.
 - **Thanh điều hướng trong suốt 0% & đồng bộ viền đen kiểu phụ đề phim:**
   - Cụm **Tất cả ứng dụng (`⊞`)** (ưu tiên mở đúng ngăn kéo Launcher mặc định như **Nova Launcher**) + **4 phím màu sắc nét (`◁ ○ ◫ ▢`)** viền đen chống chói trên cả Google Maps sáng lẫn khoang lái ban đêm.
   - Bố cục neo thẳng từ mép đáy đi lên, đều nhau tuyệt đối giữa chế độ **1 tầng** và **2 tầng**.

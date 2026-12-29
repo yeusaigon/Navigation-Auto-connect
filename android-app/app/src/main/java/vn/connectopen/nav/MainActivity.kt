@@ -15,6 +15,9 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.Lifecycle
@@ -36,6 +39,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val state by viewModel.uiState.collectAsState()
+            var isAppleDark by rememberSaveable { mutableStateOf(true) }
             val lifecycleOwner = LocalLifecycleOwner.current
             val locationLauncher = rememberLauncherForActivityResult(
                 ActivityResultContracts.RequestMultiplePermissions()
@@ -58,9 +62,11 @@ class MainActivity : ComponentActivity() {
                 NavKeepAliveService.start(applicationContext)
             }
 
-            NavConnectTheme {
+            NavConnectTheme(darkTheme = isAppleDark) {
                 NavDashboardScreen(
                     state = state,
+                    isDarkTheme = isAppleDark,
+                    onToggleDarkTheme = { isAppleDark = !isAppleDark },
                     onOpenAccessibility = { openAccessibilitySettings() },
                     onOpenAppInfo = { openAppInfoSettings() },
                     onRequestBatteryIgnore = { requestIgnoreBatteryOptimizations() },

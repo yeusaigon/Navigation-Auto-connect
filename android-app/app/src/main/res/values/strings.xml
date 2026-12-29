@@ -159,6 +159,28 @@
     <string name="keep_alive_hint">Màn hình cài đặt đã tự ẩn khỏi Đa nhiệm. Hãy bật Không hạn chế pin (và thêm Nav Connect vào danh sách bảo vệ / khóa ổ khóa trên đầu xe nếu có) để bấm Xóa tất cả không làm mất thanh.</string>
     <string name="btn_allow_keep_alive">Cho phép chạy nền ưu tiên</string>
 
+    <string name="settings_title">Cài đặt</string>
+    <string name="settings_subtitle">Nav Connect · Đầu xe hơi</string>
+    <string name="tab_appearance">Thanh &amp; Vị trí</string>
+    <string name="tab_buttons">Phím &amp; Ứng dụng</string>
+    <string name="tab_clock_road">Đồng hồ &amp; Đường đi</string>
+    <string name="tab_system">An toàn &amp; Hệ thống</string>
+    <string name="theme_apple_dark">Tối</string>
+    <string name="theme_apple_light">Sáng</string>
+    <string name="section_apple_customize">Tùy chỉnh</string>
+    <string name="section_apple_bar_shape">Vị trí &amp; Hình dáng</string>
+    <string name="section_apple_size">Kích thước</string>
+    <string name="section_apple_nav_keys">Phím điều hướng</string>
+    <string name="section_apple_apps_split">Lối tắt ứng dụng &amp; Chia đôi</string>
+    <string name="section_apple_clock_top">Đồng hồ điện tử &amp; Dòng trên</string>
+    <string name="section_apple_voice">Âm thanh báo giờ</string>
+    <string name="section_apple_protection">Bảo vệ nền &amp; Phản hồi</string>
+    <string name="action_speak_now">Phát thử</string>
+    <string name="action_test_split">Chạy thử</string>
+    <string name="action_keep_alive_ok">Ổn định</string>
+    <string name="action_keep_alive_allow">Cấp quyền</string>
+    <string name="action_reset_now">Đặt lại</string>
+
     <string name="author_name_date">Phan Minh Trí · %1$s</string>
     <string name="btn_check_update">Kiểm tra</string>
     <string name="btn_checking_update">Đang kiểm…</string>
