@@ -1,0 +1,217 @@
+package vn.connectopen.nav.data
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+private val Context.navDataStore: DataStore<Preferences> by preferencesDataStore(name = "nav_connect_prefs")
+
+class NavPreferencesStore(private val context: Context) {
+
+    private object Keys {
+        val BAR_ENABLED = booleanPreferencesKey("bar_enabled")
+        val DOCK_EDGE = stringPreferencesKey("dock_edge")
+        val BAR_ALIGNMENT = stringPreferencesKey("bar_alignment")
+        val BAR_STYLE = stringPreferencesKey("bar_style")
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+        val KEY_LAYOUT_MODE = stringPreferencesKey("key_layout_mode")
+        val BUTTON_ORDER = stringPreferencesKey("button_order")
+        val SHOW_ALL_APPS = booleanPreferencesKey("show_all_apps")
+        val ALL_APPS_BEHAVIOR = stringPreferencesKey("all_apps_behavior")
+        val SHOW_CLOCK = booleanPreferencesKey("show_clock")
+        val TOP_BANNER_MODE = stringPreferencesKey("top_banner_mode")
+        val CLOCK_FLIP_SEC = intPreferencesKey("clock_flip_sec")
+        val HALF_HOUR_VOICE_CHIME = booleanPreferencesKey("half_hour_voice_chime")
+        val COLORED_ICONS = booleanPreferencesKey("colored_icons")
+        val QUICK_APPS_MODE = stringPreferencesKey("quick_apps_mode")
+        val RECENT_APPS_COUNT = intPreferencesKey("recent_apps_count")
+        val RECENT_APPS_CSV = stringPreferencesKey("recent_apps_csv")
+        val PINNED_APPS_CSV = stringPreferencesKey("pinned_apps_csv")
+        val PINNED_APPS_CUSTOMIZED = booleanPreferencesKey("pinned_apps_customized")
+        val SPLIT_PAIR_ENABLED = booleanPreferencesKey("split_pair_enabled")
+        val SPLIT_PAIR_POS = stringPreferencesKey("split_pair_pos")
+        val SPLIT_PAIR_PRIMARY = stringPreferencesKey("split_pair_primary")
+        val SPLIT_PAIR_SECONDARY = stringPreferencesKey("split_pair_secondary")
+        val SPLIT_PAIR_CUSTOMIZED = booleanPreferencesKey("split_pair_customized")
+        val VISIBILITY_MODE = stringPreferencesKey("visibility_mode")
+        val AUTO_HIDE_SEC = intPreferencesKey("auto_hide_sec")
+        val AUTO_DODGE_KEYBOARD = booleanPreferencesKey("auto_dodge_keyboard")
+        val DOUBLE_TAP_RECENTS = booleanPreferencesKey("double_tap_recents")
+        val HOME_LONG_PRESS = stringPreferencesKey("home_long_press")
+        val THICKNESS_DP = intPreferencesKey("thickness_dp")
+        val ICON_SIZE_DP = intPreferencesKey("icon_size_dp")
+        val OPACITY_PERCENT = intPreferencesKey("opacity_percent")
+        val SPACING_DP = intPreferencesKey("spacing_dp")
+        val SHOW_COLLAPSE = booleanPreferencesKey("show_collapse")
+        val IS_COLLAPSED = booleanPreferencesKey("is_collapsed")
+        val HAPTIC_ENABLED = booleanPreferencesKey("haptic_enabled")
+        val FLOATING_X = intPreferencesKey("floating_x")
+        val FLOATING_Y = intPreferencesKey("floating_y")
+        val ROAD_LABEL = stringPreferencesKey("road_label")
+        val COMPACT_V18_APPLIED = booleanPreferencesKey("compact_v18_applied")
+    }
+
+    val settingsFlow: Flow<NavSettings> = context.navDataStore.data.map { prefs ->
+        decode(prefs).normalized()
+    }
+
+    val recentAppsFlow: Flow<List<String>> = context.navDataStore.data.map { prefs ->
+        parseCsv(prefs[Keys.RECENT_APPS_CSV])
+    }
+
+    val pinnedAppsFlow: Flow<Pair<List<String>, Boolean>> = context.navDataStore.data.map { prefs ->
+        parseCsv(prefs[Keys.PINNED_APPS_CSV]) to (prefs[Keys.PINNED_APPS_CUSTOMIZED] ?: false)
+    }
+
+    val splitPairFlow: Flow<Triple<String?, String?, Boolean>> = context.navDataStore.data.map { prefs ->
+        Triple(
+            prefs[Keys.SPLIT_PAIR_PRIMARY]?.takeIf { it.isNotBlank() },
+            prefs[Keys.SPLIT_PAIR_SECONDARY]?.takeIf { it.isNotBlank() },
+            prefs[Keys.SPLIT_PAIR_CUSTOMIZED] ?: false
+        )
+    }
+
+    val roadLabelFlow: Flow<String?> = context.navDataStore.data.map { prefs ->
+        prefs[Keys.ROAD_LABEL]?.takeIf { it.isNotBlank() }
+    }
+
+    private fun parseCsv(raw: String?): List<String> =
+        raw?.split(',')
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            .orEmpty()
+
+    suspend fun ensureCompactV18DefaultsIfNeeded() {
+        context.navDataStore.edit { prefs ->
+            if (prefs[Keys.COMPACT_V18_APPLIED] != true) {
+                prefs[Keys.COMPACT_V18_APPLIED] = true
+                prefs[Keys.THICKNESS_DP] = NavSettings.DEFAULT_THICKNESS_DP
+                prefs[Keys.ICON_SIZE_DP] = NavSettings.DEFAULT_ICON_SIZE_DP
+                prefs[Keys.THEME_MODE] = NavThemeMode.TRANSPARENT.name
+                prefs[Keys.OPACITY_PERCENT] = NavSettings.DEFAULT_OPACITY_PERCENT
+                prefs[Keys.TOP_BANNER_MODE] = TopBannerMode.SMART_AUTO.name
+            }
+        }
+    }
+
+    suspend fun saveRecentApps(packages: List<String>) {
+        context.navDataStore.edit { prefs ->
+            prefs[Keys.RECENT_APPS_CSV] = packages.joinToString(",")
+        }
+    }
+
+    suspend fun savePinnedApps(packages: List<String>) {
+        context.navDataStore.edit { prefs ->
+            prefs[Keys.PINNED_APPS_CSV] = packages.distinct().joinToString(",")
+            prefs[Keys.PINNED_APPS_CUSTOMIZED] = true
+        }
+    }
+
+    suspend fun saveSplitPair(primaryPkg: String?, secondaryPkg: String?) {
+        context.navDataStore.edit { prefs ->
+            prefs[Keys.SPLIT_PAIR_PRIMARY] = primaryPkg.orEmpty()
+            prefs[Keys.SPLIT_PAIR_SECONDARY] = secondaryPkg.orEmpty()
+            prefs[Keys.SPLIT_PAIR_CUSTOMIZED] = true
+        }
+    }
+
+    suspend fun saveRoadLabel(label: String?) {
+        context.navDataStore.edit { prefs ->
+            prefs[Keys.ROAD_LABEL] = label.orEmpty()
+        }
+    }
+
+    suspend fun update(transform: (NavSettings) -> NavSettings) {
+        context.navDataStore.edit { prefs ->
+            prefs[Keys.COMPACT_V18_APPLIED] = true
+            val current = decode(prefs)
+            val next = transform(current).normalized()
+            prefs[Keys.BAR_ENABLED] = next.barEnabled
+            prefs[Keys.DOCK_EDGE] = next.dockEdge.name
+            prefs[Keys.BAR_ALIGNMENT] = next.barAlignment.name
+            prefs[Keys.BAR_STYLE] = next.barStyle.name
+            prefs[Keys.THEME_MODE] = next.themeMode.name
+            prefs[Keys.KEY_LAYOUT_MODE] = next.keyLayoutMode.name
+            prefs[Keys.BUTTON_ORDER] = next.buttonOrder.name
+            prefs[Keys.SHOW_ALL_APPS] = next.showAllAppsButton
+            prefs[Keys.ALL_APPS_BEHAVIOR] = next.allAppsBehavior.name
+            prefs[Keys.SHOW_CLOCK] = next.showClock
+            prefs[Keys.TOP_BANNER_MODE] = next.topBannerMode.name
+            prefs[Keys.CLOCK_FLIP_SEC] = next.clockFlipIntervalSec
+            prefs[Keys.HALF_HOUR_VOICE_CHIME] = next.halfHourVoiceChime
+            prefs[Keys.COLORED_ICONS] = next.coloredIcons
+            prefs[Keys.QUICK_APPS_MODE] = next.quickAppsMode.name
+            prefs[Keys.RECENT_APPS_COUNT] = next.recentAppsCount
+            prefs[Keys.SPLIT_PAIR_ENABLED] = next.splitPairEnabled
+            prefs[Keys.SPLIT_PAIR_POS] = next.splitPairShortcutPosition.name
+            prefs[Keys.VISIBILITY_MODE] = next.visibilityMode.name
+            prefs[Keys.AUTO_HIDE_SEC] = next.autoHideDelaySec
+            prefs[Keys.AUTO_DODGE_KEYBOARD] = next.autoDodgeKeyboard
+            prefs[Keys.DOUBLE_TAP_RECENTS] = next.doubleTapRecentsSwitch
+            prefs[Keys.HOME_LONG_PRESS] = next.homeLongPressAction.name
+            prefs[Keys.THICKNESS_DP] = next.barThicknessDp
+            prefs[Keys.ICON_SIZE_DP] = next.iconSizeDp
+            prefs[Keys.OPACITY_PERCENT] = next.bgOpacityPercent
+            prefs[Keys.SPACING_DP] = next.buttonSpacingDp
+            prefs[Keys.SHOW_COLLAPSE] = next.showCollapseButton
+            prefs[Keys.IS_COLLAPSED] = next.isCollapsed
+            prefs[Keys.HAPTIC_ENABLED] = next.hapticEnabled
+            prefs[Keys.FLOATING_X] = next.floatingX
+            prefs[Keys.FLOATING_Y] = next.floatingY
+        }
+    }
+
+    suspend fun resetDefaults() {
+        update { NavSettings() }
+    }
+
+    private fun decode(prefs: Preferences): NavSettings = NavSettings(
+        barEnabled = prefs[Keys.BAR_ENABLED] ?: true,
+        dockEdge = enumOrDefault(prefs[Keys.DOCK_EDGE], NavDockEdge.BOTTOM),
+        barAlignment = enumOrDefault(prefs[Keys.BAR_ALIGNMENT], NavBarAlignment.LEFT_CORNER),
+        barStyle = enumOrDefault(prefs[Keys.BAR_STYLE], NavBarStyle.FULL_STRIP),
+        themeMode = enumOrDefault(prefs[Keys.THEME_MODE], NavThemeMode.TRANSPARENT),
+        keyLayoutMode = enumOrDefault(prefs[Keys.KEY_LAYOUT_MODE], NavKeyLayoutMode.FOUR_KEYS),
+        buttonOrder = enumOrDefault(prefs[Keys.BUTTON_ORDER], NavButtonOrder.BACK_HOME_THIRD),
+        showAllAppsButton = prefs[Keys.SHOW_ALL_APPS] ?: true,
+        allAppsBehavior = enumOrDefault(prefs[Keys.ALL_APPS_BEHAVIOR], NavAllAppsBehavior.DEFAULT_LAUNCHER_FIRST),
+        showClock = prefs[Keys.SHOW_CLOCK] ?: true,
+        topBannerMode = enumOrDefault(prefs[Keys.TOP_BANNER_MODE], TopBannerMode.SMART_AUTO),
+        clockFlipIntervalSec = prefs[Keys.CLOCK_FLIP_SEC] ?: NavSettings.DEFAULT_CLOCK_FLIP_SEC,
+        halfHourVoiceChime = prefs[Keys.HALF_HOUR_VOICE_CHIME] ?: true,
+        coloredIcons = prefs[Keys.COLORED_ICONS] ?: true,
+        quickAppsMode = enumOrDefault(prefs[Keys.QUICK_APPS_MODE], NavQuickAppsMode.PINNED),
+        recentAppsCount = prefs[Keys.RECENT_APPS_COUNT] ?: NavSettings.DEFAULT_RECENT_APPS_COUNT,
+        splitPairEnabled = prefs[Keys.SPLIT_PAIR_ENABLED] ?: true,
+        splitPairShortcutPosition = enumOrDefault(
+            prefs[Keys.SPLIT_PAIR_POS],
+            NavSplitPairShortcutPosition.NEAR_QUICK_APPS
+        ),
+        visibilityMode = enumOrDefault(prefs[Keys.VISIBILITY_MODE], NavVisibilityMode.AUTO_PEEK_SLIM),
+        autoHideDelaySec = prefs[Keys.AUTO_HIDE_SEC] ?: NavSettings.DEFAULT_AUTO_HIDE_SEC,
+        autoDodgeKeyboard = prefs[Keys.AUTO_DODGE_KEYBOARD] ?: true,
+        doubleTapRecentsSwitch = prefs[Keys.DOUBLE_TAP_RECENTS] ?: true,
+        homeLongPressAction = enumOrDefault(prefs[Keys.HOME_LONG_PRESS], NavHomeLongPressAction.NOTIFICATIONS),
+        barThicknessDp = prefs[Keys.THICKNESS_DP] ?: NavSettings.DEFAULT_THICKNESS_DP,
+        iconSizeDp = prefs[Keys.ICON_SIZE_DP] ?: NavSettings.DEFAULT_ICON_SIZE_DP,
+        bgOpacityPercent = prefs[Keys.OPACITY_PERCENT] ?: NavSettings.DEFAULT_OPACITY_PERCENT,
+        buttonSpacingDp = prefs[Keys.SPACING_DP] ?: NavSettings.DEFAULT_SPACING_DP,
+        showCollapseButton = prefs[Keys.SHOW_COLLAPSE] ?: true,
+        isCollapsed = prefs[Keys.IS_COLLAPSED] ?: false,
+        hapticEnabled = prefs[Keys.HAPTIC_ENABLED] ?: true,
+        floatingX = prefs[Keys.FLOATING_X] ?: 40,
+        floatingY = prefs[Keys.FLOATING_Y] ?: 420
+    )
+
+    private inline fun <reified T : Enum<T>> enumOrDefault(raw: String?, default: T): T {
+        if (raw == null) return default
+        return enumValues<T>().firstOrNull { it.name == raw } ?: default
+    }
+}

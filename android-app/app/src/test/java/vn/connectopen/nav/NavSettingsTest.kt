@@ -1,0 +1,388 @@
+package vn.connectopen.nav
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import vn.connectopen.nav.data.ClockCyclePolicy
+import vn.connectopen.nav.data.GitHubUpdateChecker
+import vn.connectopen.nav.data.HolidayCalendarPolicy
+import vn.connectopen.nav.data.HolidayEmblem
+import vn.connectopen.nav.data.NavAction
+import vn.connectopen.nav.data.NavAllAppsBehavior
+import vn.connectopen.nav.data.NavBarAlignment
+import vn.connectopen.nav.data.NavButtonOrder
+import vn.connectopen.nav.data.NavDockEdge
+import vn.connectopen.nav.data.NavHomeLongPressAction
+import vn.connectopen.nav.data.NavKeyLayoutMode
+import vn.connectopen.nav.data.NavQuickAppsMode
+import vn.connectopen.nav.data.NavSettings
+import vn.connectopen.nav.data.NavSplitPairShortcutPosition
+import vn.connectopen.nav.data.NavThemeMode
+import vn.connectopen.nav.data.NavVisibilityMode
+import vn.connectopen.nav.data.RecentAppsPolicy
+import vn.connectopen.nav.data.RoadLocationFormatter
+import vn.connectopen.nav.data.SpeechTimePolicy
+import vn.connectopen.nav.data.TopBannerMode
+import vn.connectopen.nav.data.TopBannerSlotType
+import vn.connectopen.nav.data.WeekdayColorCategory
+import java.util.Calendar
+
+class NavSettingsTest {
+
+    @Test
+    fun `default ordered keys have 4 actions Back, Home, Split Screen, and Recents without Mic`() {
+        val settings = NavSettings()
+        assertEquals(
+            listOf(NavAction.BACK, NavAction.HOME, NavAction.SPLIT_SCREEN, NavAction.RECENTS),
+            settings.orderedNavKeys()
+        )
+        assertEquals(
+            listOf(NavAction.BACK, NavAction.HOME, NavAction.SPLIT_SCREEN, NavAction.RECENTS),
+            settings.orderedPrimaryActions()
+        )
+    }
+
+    @Test
+    fun `three-key mode and reversed order behave cleanly`() {
+        val settings = NavSettings(
+            keyLayoutMode = NavKeyLayoutMode.THREE_KEYS,
+            buttonOrder = NavButtonOrder.THIRD_HOME_BACK
+        )
+        assertEquals(
+            listOf(NavAction.RECENTS, NavAction.HOME, NavAction.BACK),
+            settings.orderedPrimaryActions()
+        )
+    }
+
+    @Test
+    fun `v18 defaults use 48dp bottom-anchored bar, 20dp icons, 0 percent transparent background, and smart HUD`() {
+        val settings = NavSettings()
+        assertEquals(48, settings.barThicknessDp)
+        assertEquals(20, settings.iconSizeDp)
+        assertEquals(NavThemeMode.TRANSPARENT, settings.themeMode)
+        assertEquals(0, settings.bgOpacityPercent)
+        assertTrue(settings.isFullyTransparentBar())
+        assertEquals(0f, settings.backgroundAlpha(), 0.0001f)
+        assertTrue(settings.showClock)
+        assertEquals(TopBannerMode.SMART_AUTO, settings.topBannerMode)
+        assertTrue(settings.halfHourVoiceChime)
+        assertEquals(5, settings.clockFlipIntervalSec)
+        assertEquals(5_000L, settings.clockFlipMillis())
+        assertTrue(settings.coloredIcons)
+        assertEquals(NavQuickAppsMode.PINNED, settings.quickAppsMode)
+        assertTrue(settings.splitPairEnabled)
+        assertEquals(NavSplitPairShortcutPosition.NEAR_QUICK_APPS, settings.splitPairShortcutPosition)
+        assertEquals(NavAllAppsBehavior.DEFAULT_LAUNCHER_FIRST, settings.allAppsBehavior)
+        assertEquals(NavBarAlignment.LEFT_CORNER, settings.barAlignment)
+        assertTrue(settings.showAllAppsButton)
+        assertEquals(4, settings.recentAppsCount)
+        assertEquals(NavVisibilityMode.AUTO_PEEK_SLIM, settings.visibilityMode)
+        assertTrue(settings.autoDodgeKeyboard)
+        assertTrue(settings.doubleTapRecentsSwitch)
+        assertEquals(NavHomeLongPressAction.NOTIFICATIONS, settings.homeLongPressAction)
+    }
+
+    @Test
+    fun `transparent bar helper handles both TRANSPARENT mode and 0 percent opacity`() {
+        assertTrue(NavSettings(themeMode = NavThemeMode.TRANSPARENT, bgOpacityPercent = 50).isFullyTransparentBar())
+        assertTrue(NavSettings(themeMode = NavThemeMode.DARK_COCKPIT, bgOpacityPercent = 0).isFullyTransparentBar())
+        assertFalse(NavSettings(themeMode = NavThemeMode.DARK_COCKPIT, bgOpacityPercent = 40).isFullyTransparentBar())
+    }
+
+    @Test
+    fun `normalized clamps recent apps count and allows 0 percent opacity`() {
+        assertEquals(0, NavSettings(recentAppsCount = -1).normalized().recentAppsCount)
+        assertEquals(3, NavSettings(recentAppsCount = 2).normalized().recentAppsCount)
+        assertEquals(4, NavSettings(recentAppsCount = 8).normalized().recentAppsCount)
+
+        val extreme = NavSettings(
+            barThicknessDp = 200,
+            iconSizeDp = 5,
+            bgOpacityPercent = -20,
+            buttonSpacingDp = 0,
+            autoHideDelaySec = 99,
+            clockFlipIntervalSec = 100
+        ).normalized()
+
+        assertEquals(NavSettings.MAX_THICKNESS_DP, extreme.barThicknessDp)
+        assertEquals(NavSettings.MIN_ICON_SIZE_DP, extreme.iconSizeDp)
+        assertEquals(0, extreme.bgOpacityPercent)
+        assertEquals(NavSettings.MIN_SPACING_DP, extreme.buttonSpacingDp)
+        assertEquals(NavSettings.MAX_AUTO_HIDE_SEC, extreme.autoHideDelaySec)
+        assertEquals(NavSettings.MAX_CLOCK_FLIP_SEC, extreme.clockFlipIntervalSec)
+    }
+
+    @Test
+    fun `recent apps policy moves latest app to front, ignores systemui and self, and caps size`() {
+        val ignored = setOf("vn.connectopen.nav", "com.android.launcher")
+        var list = emptyList<String>()
+        list = RecentAppsPolicy.recordOpenedApp(list, "com.google.android.apps.maps", 4, ignored)
+        list = RecentAppsPolicy.recordOpenedApp(list, "vn.personal.vohradio", 4, ignored)
+        list = RecentAppsPolicy.recordOpenedApp(list, "com.android.systemui", 4, ignored)
+        list = RecentAppsPolicy.recordOpenedApp(list, "vn.connectopen.nav", 4, ignored)
+        list = RecentAppsPolicy.recordOpenedApp(list, "com.google.android.youtube", 4, ignored)
+        list = RecentAppsPolicy.recordOpenedApp(list, "com.spotify.music", 4, ignored)
+        list = RecentAppsPolicy.recordOpenedApp(list, "com.waze", 4, ignored)
+        list = RecentAppsPolicy.recordOpenedApp(list, "vn.personal.vohradio", 4, ignored)
+
+        assertEquals(
+            listOf(
+                "vn.personal.vohradio",
+                "com.waze",
+                "com.spotify.music",
+                "com.google.android.youtube"
+            ),
+            list
+        )
+    }
+
+    @Test
+    fun `mergeWithSeeds fills remaining slots from installed car apps`() {
+        val merged = RecentAppsPolicy.mergeWithSeeds(
+            recent = listOf("com.custom.dashcam"),
+            installedLaunchables = listOf(
+                "com.custom.dashcam",
+                "com.google.android.apps.maps",
+                "vn.personal.vohradio",
+                "com.google.android.youtube",
+                "com.random.tool"
+            ),
+            maxCount = 4
+        )
+        assertEquals(
+            listOf(
+                "com.custom.dashcam",
+                "com.google.android.apps.maps",
+                "vn.personal.vohradio",
+                "com.google.android.youtube"
+            ),
+            merged
+        )
+    }
+
+    @Test
+    fun `pinned apps policy preserves custom order, swaps duplicates, and moves cleanly`() {
+        val installed = listOf(
+            "com.google.android.apps.maps",
+            "vn.personal.vohradio",
+            "com.google.android.youtube",
+            "com.spotify.music",
+            "com.waze"
+        )
+        val seeded = RecentAppsPolicy.resolvePinnedApps(
+            pinned = emptyList(),
+            hasCustomizedPinned = false,
+            installedLaunchables = installed,
+            maxCount = 4
+        )
+        assertEquals(4, seeded.size)
+
+        var custom = RecentAppsPolicy.replacePinnedAppAt(seeded, 0, "com.waze", 4)
+        assertEquals("com.waze", custom[0])
+
+        custom = RecentAppsPolicy.movePinnedApp(custom, 0, 1)
+        assertEquals("com.waze", custom[1])
+
+        val resolved = RecentAppsPolicy.resolvePinnedApps(
+            pinned = listOf("com.waze", "com.removed.app", "vn.personal.vohradio"),
+            hasCustomizedPinned = true,
+            installedLaunchables = installed,
+            maxCount = 4
+        )
+        assertEquals(listOf("com.waze", "vn.personal.vohradio"), resolved)
+    }
+
+    @Test
+    fun `split pair policy selects Maps and FM Connect automatically and honors custom distinct pair`() {
+        val installed = listOf(
+            "com.google.android.youtube",
+            "vn.personal.vohradio",
+            "com.google.android.apps.maps",
+            "com.spotify.music"
+        )
+        val auto = RecentAppsPolicy.resolveSplitPair(
+            primaryPkg = null,
+            secondaryPkg = null,
+            hasCustomizedPair = false,
+            installedLaunchables = installed
+        )
+        assertEquals("com.google.android.apps.maps", auto.first)
+        assertEquals("vn.personal.vohradio", auto.second)
+
+        val custom = RecentAppsPolicy.resolveSplitPair(
+            primaryPkg = "com.google.android.apps.maps",
+            secondaryPkg = "com.google.android.youtube",
+            hasCustomizedPair = true,
+            installedLaunchables = installed
+        )
+        assertEquals("com.google.android.apps.maps", custom.first)
+        assertEquals("com.google.android.youtube", custom.second)
+
+        val dedup = RecentAppsPolicy.resolveSplitPair(
+            primaryPkg = "com.google.android.apps.maps",
+            secondaryPkg = "com.google.android.apps.maps",
+            hasCustomizedPair = true,
+            installedLaunchables = installed
+        )
+        assertEquals("com.google.android.apps.maps", dedup.first)
+        assertEquals("vn.personal.vohradio", dedup.second)
+    }
+
+    @Test
+    fun `half hour speech policy speaks only at minute 30 once per slot and skips full hour 00`() {
+        val slot2230 = SpeechTimePolicy.buildSlotKey(2026, 362, 22, 30)
+        val slot2300 = SpeechTimePolicy.buildSlotKey(2026, 362, 23, 0)
+
+        assertFalse(SpeechTimePolicy.shouldSpeakHalfHour(0, slot2300, null))
+        assertFalse(SpeechTimePolicy.shouldSpeakHalfHour(29, "2026-362-22-29", null))
+        assertFalse(SpeechTimePolicy.shouldSpeakHalfHour(31, "2026-362-22-31", null))
+        assertTrue(SpeechTimePolicy.shouldSpeakHalfHour(30, slot2230, null))
+        assertFalse(SpeechTimePolicy.shouldSpeakHalfHour(30, slot2230, slot2230))
+
+        assertEquals(
+            "Bây giờ là 22 giờ 30 phút.",
+            SpeechTimePolicy.formatSpokenTime(22, 30, isEnglish = false)
+        )
+        assertEquals(
+            "It is 22:30.",
+            SpeechTimePolicy.formatSpokenTime(22, 30, isEnglish = true)
+        )
+    }
+
+    @Test
+    fun `weekday color policy assigns Amber for Mon-Fri, Green for Saturday, and Red for Sunday`() {
+        assertEquals(WeekdayColorCategory.WEEKDAY_AMBER, ClockCyclePolicy.weekdayColorCategoryForDay(Calendar.TUESDAY))
+        assertEquals(WeekdayColorCategory.SATURDAY_GREEN, ClockCyclePolicy.weekdayColorCategoryForDay(Calendar.SATURDAY))
+        assertEquals(WeekdayColorCategory.SUNDAY_RED, ClockCyclePolicy.weekdayColorCategoryForDay(Calendar.SUNDAY))
+        assertEquals(0xFFFBBF24.toInt(), ClockCyclePolicy.weekdayColorHex(WeekdayColorCategory.WEEKDAY_AMBER))
+        assertEquals(0xFF4ADE80.toInt(), ClockCyclePolicy.weekdayColorHex(WeekdayColorCategory.SATURDAY_GREEN))
+        assertEquals(0xFFF87171.toInt(), ClockCyclePolicy.weekdayColorHex(WeekdayColorCategory.SUNDAY_RED))
+        assertEquals("T3", ClockCyclePolicy.weekdayPrefix(Calendar.TUESDAY, isEnglish = false))
+        assertEquals("T7", ClockCyclePolicy.weekdayPrefix(Calendar.SATURDAY, isEnglish = false))
+        assertEquals("CN", ClockCyclePolicy.weekdayPrefix(Calendar.SUNDAY, isEnglish = false))
+    }
+
+    @Test
+    fun `holiday calendar resolves Lunar Tet with Mai and Dao emblems plus Solar VN and World holidays`() {
+        val tet1 = HolidayCalendarPolicy.resolveHoliday(solarMonth = 2, solarDay = 17, lunarMonth = 1, lunarDay = 1)
+        assertEquals("MÙNG 1 TẾT", tet1?.titleVi)
+        assertEquals(HolidayEmblem.MAI_BLOSSOM, tet1?.leftEmblem)
+        assertEquals(HolidayEmblem.DAO_BLOSSOM, tet1?.rightEmblem)
+
+        val tetEve = HolidayCalendarPolicy.resolveHoliday(
+            solarMonth = 2, solarDay = 16, lunarMonth = 12, lunarDay = 29, isLunarNewYearsEve = true
+        )
+        assertEquals("GIAO THỪA", tetEve?.titleVi)
+
+        val sep2 = HolidayCalendarPolicy.resolveHoliday(solarMonth = 9, solarDay = 2, lunarMonth = 7, lunarDay = 21)
+        assertEquals("QUỐC KHÁNH 2/9", sep2?.titleVi)
+        assertEquals(HolidayEmblem.VN_FLAG, sep2?.leftEmblem)
+
+        val midAutumn = HolidayCalendarPolicy.resolveHoliday(solarMonth = 9, solarDay = 25, lunarMonth = 8, lunarDay = 15)
+        assertEquals(HolidayEmblem.MID_AUTUMN_MOON, midAutumn?.leftEmblem)
+
+        val xmas = HolidayCalendarPolicy.resolveHoliday(solarMonth = 12, solarDay = 25, lunarMonth = 11, lunarDay = 17)
+        assertEquals(HolidayEmblem.PINE_TREE, xmas?.leftEmblem)
+        assertEquals(HolidayEmblem.SNOWFLAKE, xmas?.rightEmblem)
+
+        val normal = HolidayCalendarPolicy.resolveHoliday(solarMonth = 12, solarDay = 29, lunarMonth = 11, lunarDay = 21)
+        assertNull(normal)
+    }
+
+    @Test
+    fun `smart top banner prioritizes new road first then alternates cleanly with holiday`() {
+        val tet = HolidayCalendarPolicy.resolveHoliday(2, 17, 1, 1)
+        // New road always takes priority even during holiday flip phase
+        val freshRoad = ClockCyclePolicy.resolveTopBanner(
+            mode = TopBannerMode.SMART_AUTO,
+            roadName = "PHẠM VĂN ĐỒNG · THỦ ĐỨC",
+            holiday = tet,
+            preferHolidayPhase = true,
+            roadRecentlyChanged = true,
+            isEnglish = false
+        )
+        assertEquals(TopBannerSlotType.ROAD, freshRoad.type)
+        assertEquals("PHẠM VĂN ĐỒNG · THỦ ĐỨC", freshRoad.text)
+
+        // After road dwell window, holiday phase displays Mai/Dao Tet emblem
+        val holidayPhase = ClockCyclePolicy.resolveTopBanner(
+            mode = TopBannerMode.SMART_AUTO,
+            roadName = "PHẠM VĂN ĐỒNG · THỦ ĐỨC",
+            holiday = tet,
+            preferHolidayPhase = true,
+            roadRecentlyChanged = false,
+            isEnglish = false
+        )
+        assertEquals(TopBannerSlotType.HOLIDAY, holidayPhase.type)
+        assertEquals("MÙNG 1 TẾT", holidayPhase.text)
+        assertEquals(HolidayEmblem.MAI_BLOSSOM, holidayPhase.leftEmblem)
+
+        // OFF forces 1-tier clock-only layout
+        val off = ClockCyclePolicy.resolveTopBanner(
+            mode = TopBannerMode.OFF,
+            roadName = "PHẠM VĂN ĐỒNG · THỦ ĐỨC",
+            holiday = tet,
+            preferHolidayPhase = true,
+            roadRecentlyChanged = false,
+            isEnglish = false
+        )
+        assertEquals(TopBannerSlotType.NONE, off.type)
+    }
+
+    @Test
+    fun `road location formatter trims Vietnamese prefixes, ignores unnamed road, and parses Nominatim`() {
+        val formatted = RoadLocationFormatter.formatCompactUpper(
+            road = "Đường Phạm Văn Đồng",
+            locality = "Phường Linh Tây",
+            districtOrCity = "Thành phố Thủ Đức",
+            province = "TP. Hồ Chí Minh"
+        )
+        assertEquals("PHẠM VĂN ĐỒNG · THỦ ĐỨC", formatted)
+
+        val nominatimJson = """
+            {
+              "address": {
+                "road": "Unnamed Road",
+                "suburb": "Phường Linh Xuân",
+                "city_district": "Quận Thủ Đức"
+              }
+            }
+        """.trimIndent()
+        assertEquals("LINH XUÂN · THỦ ĐỨC", RoadLocationFormatter.parseNominatimJson(nominatimJson))
+
+        // Distance throttle checks 250m and 20s minimum
+        assertFalse(RoadLocationFormatter.shouldFetchNewRoad(10.8, 106.7, 10.8005, 106.7005, 100_000L, 125_000L))
+        assertTrue(RoadLocationFormatter.shouldFetchNewRoad(10.8, 106.7, 10.804, 106.704, 100_000L, 125_000L))
+    }
+
+    @Test
+    fun `github update checker parses newer release and strips markdown and technical filenames`() {
+        val json = """
+            {
+              "tag_name": "v1.9.0",
+              "html_url": "https://github.com/yeusaigon/Navigation-Auto-connect/releases/tag/v1.9.0",
+              "body": "## What's New\n- **Đồng hồ mới** rõ hơn trên xe\n- Sửa lỗi `CarNavAccessibilityService.kt`\n- SHA-256: abc123",
+              "assets": [
+                {"name": "Nav-Connect_v1.9.0.apk", "browser_download_url": "https://github.com/yeusaigon/Navigation-Auto-connect/releases/download/v1.9.0/app.apk"}
+              ]
+            }
+        """.trimIndent()
+        val parsed = GitHubUpdateChecker.parseReleaseJson(json, "1.8.0")
+        assertNotNull(parsed)
+        assertEquals("1.9.0", parsed?.latestVersion)
+        assertEquals("• Đồng hồ mới rõ hơn trên xe", parsed?.releaseNotes)
+        assertTrue(parsed?.downloadUrl?.endsWith("app.apk") == true)
+
+        assertNull(GitHubUpdateChecker.parseReleaseJson(json, "1.9.0"))
+    }
+
+    @Test
+    fun `slim edge handle applies only when collapsed and docked to an edge`() {
+        assertTrue(NavSettings(dockEdge = NavDockEdge.BOTTOM, isCollapsed = true).shouldUseSlimEdgeHandle())
+        assertFalse(NavSettings(dockEdge = NavDockEdge.FLOATING, isCollapsed = true).shouldUseSlimEdgeHandle())
+        assertFalse(NavSettings(dockEdge = NavDockEdge.BOTTOM, isCollapsed = false).shouldUseSlimEdgeHandle())
+    }
+}

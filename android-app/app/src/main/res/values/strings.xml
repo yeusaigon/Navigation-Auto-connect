@@ -1,0 +1,170 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Nav Connect</string>
+    <string name="app_subtitle">Thanh điều hướng buồng lái trong suốt, 4 phím &amp; Đồng hồ điện tử xe hơi</string>
+
+    <string name="accessibility_service_summary">Thanh điều hướng 4 phím trong suốt, Tất cả ứng dụng, 4 app ghim &amp; Đồng hồ điện tử 2 tầng.</string>
+    <string name="accessibility_service_desc">Nav Connect dùng quyền Trợ năng để hiển thị thanh điều hướng trong suốt, mở đúng ngăn kéo ứng dụng của Launcher mặc định (như Nova), tự hiện 3–4 app gần đây, tự tránh bàn phím và thực hiện Quay lại / Trang chủ / Chia đôi / Đa nhiệm.</string>
+
+    <string name="status_active">Đang hoạt động trên mọi màn hình</string>
+    <string name="status_paused_bar">Quyền Trợ năng đã bật · Thanh đang tạm tắt</string>
+    <string name="status_inactive">Chưa bật quyền Trợ năng</string>
+    <string name="status_hint_inactive">Cần bật Nav Connect trong mục Trợ năng để các phím điều hướng và danh sách 3–4 ứng dụng gần đây hoạt động trên mọi app.</string>
+    <string name="status_hint_restricted">Mẹo Android 13+: Nếu nút gạt Trợ năng bị mờ, mở Thông tin app → biểu tượng ⋮ góc trên → Cho phép cài đặt bị hạn chế.</string>
+
+    <string name="btn_open_accessibility">Bật thanh điều hướng (Mở Trợ năng)</string>
+    <string name="btn_accessibility_settings">Mở cài đặt Trợ năng</string>
+    <string name="btn_app_info">Thông tin app</string>
+    <string name="label_show_bar">Hiển thị thanh nổi</string>
+    <string name="label_collapsed_now">Đang thu gọn</string>
+    <string name="btn_expand_now">Mở rộng thanh</string>
+
+    <string name="section_smart_avoidance">Chống che ứng dụng thông minh</string>
+    <string name="android_resize_honest_note">Android không cho app ngoài tự co khung Google Maps/YouTube lên 1 cm. Chế độ Trong suốt hoàn toàn + Tự thu thành vạch mảnh + Tự tránh bàn phím giúp 100% màn hình app luôn thoáng.</string>
+    <string name="vis_auto_peek_slim">Tự thu thành vạch mảnh</string>
+    <string name="vis_always_visible">Luôn hiện thanh</string>
+    <string name="slider_auto_hide_sec">Tự thu sau %1$d giây không chạm</string>
+    <string name="toggle_auto_dodge_keyboard">Tự ẩn khi mở bàn phím nhập chữ</string>
+
+    <string name="section_preview">Xem trước trực tiếp</string>
+    <string name="preview_caption_active">Chạm thử phím ngay bên dưới để kiểm tra thao tác</string>
+    <string name="preview_caption_inactive">Thanh mẫu sẽ xuất hiện như thế này trên màn hình xe</string>
+    <string name="preview_wallpaper_title">FM LIVE · 95.6 MHz</string>
+    <string name="preview_wallpaper_sub">Đang phát · Màn hình xe hơi</string>
+
+    <string name="section_position_style">Vị trí, Dồn góc &amp; Nền trong suốt</string>
+    <string name="label_dock_edge">Vị trí neo thanh</string>
+    <string name="edge_bottom">Cạnh dưới</string>
+    <string name="edge_left">Cạnh trái</string>
+    <string name="edge_right">Cạnh phải</string>
+    <string name="edge_floating">Nổi tự do</string>
+    <string name="hint_floating_drag">Chế độ Nổi tự do: chạm giữ và kéo thanh đến bất kỳ vị trí nào trên màn hình xe.</string>
+
+    <string name="label_bar_alignment">Dồn cụm phím điều hướng về</string>
+    <string name="align_left_corner">Góc trái</string>
+    <string name="align_center">Chính giữa</string>
+    <string name="align_right_corner">Góc phải</string>
+
+    <string name="label_bar_style">Hình dáng thanh</string>
+    <string name="style_full_strip">Dải tràn cạnh</string>
+    <string name="style_capsule">Viên thuốc nổi</string>
+
+    <string name="label_theme_mode">Nền thanh điều hướng</string>
+    <string name="theme_transparent">Trong suốt (0% dải đen)</string>
+    <string name="theme_dark">Tối buồng lái</string>
+    <string name="theme_light">Sáng ban ngày</string>
+
+    <string name="section_buttons">4 Phím, Ghim App &amp; Lối tắt nhanh</string>
+    <string name="label_key_layout">Số phím điều hướng</string>
+    <string name="keys_four_mode">4 phím (◁ ○ ◫ ▢)</string>
+    <string name="keys_three_mode">3 phím (◁ ○ ▢)</string>
+
+    <string name="label_button_order">Thứ tự phím</string>
+    <string name="order_standard">◁ · ○ · ◫ · ▢ (Chuẩn)</string>
+    <string name="order_reversed">▢ · ◫ · ○ · ◁ (Đảo)</string>
+
+    <string name="toggle_all_apps_button">Phím Tất cả ứng dụng cố định góc trái</string>
+    <string name="label_all_apps_behavior">Khi bấm Tất cả ứng dụng (⊞):</string>
+    <string name="all_apps_default_launcher">Launcher mặc định (%1$s)</string>
+    <string name="all_apps_default_launcher_generic">Theo Launcher mặc định</string>
+    <string name="all_apps_nav_grid">Lưới Nav Connect</string>
+    <string name="toggle_clock_button">Hiện Đồng hồ điện tử + Thứ/Ngày góc phải (chạm mở Cài đặt)</string>
+    <string name="label_top_banner_mode">Dòng thông tin phía trên đồng hồ (tên đường &amp; ngày lễ):</string>
+    <string name="top_banner_smart_auto">Tự luân phiên (Khuyên dùng)</string>
+    <string name="top_banner_road_only">Chỉ Đường đi qua</string>
+    <string name="top_banner_holiday_only">Chỉ Ngày lễ / Tết</string>
+    <string name="top_banner_off">Tắt (Chỉ hiện 1 tầng)</string>
+    <string name="slider_clock_flip_sec">Đổi Đường ↔ Ngày lễ khi trùng ngày: %1$d giây</string>
+    <string name="section_clock_road_voice">Đồng hồ điện tử, Đường đi qua, Ngày lễ &amp; Báo giờ</string>
+    <string name="road_live_summary">Đoạn đường đang lưu: %1$s</string>
+    <string name="road_waiting_summary">Chưa có tên đường (bật GPS và lái xe ~250 m)</string>
+    <string name="btn_refresh_road">Cập nhật vị trí</string>
+    <string name="btn_grant_road_location">Cấp quyền GPS để tự hiện tên đường / địa phương đang đi qua</string>
+    <string name="toggle_half_hour_voice">Đọc giờ bằng giọng nói mỗi nửa giờ (:30)</string>
+    <string name="hint_half_hour_voice">Tự động đọc lúc :30 (ví dụ “Bây giờ là 22 giờ 30 phút”) và tự hạ nhỏ nhạc khi đọc; bỏ qua tròn giờ :00 để không trùng đài FM.</string>
+    <string name="btn_test_speak_time">Thử đọc giờ ngay</string>
+    <string name="toggle_colored_icons">Phím màu sắc nét viền đen kiểu phụ đề (giữ màu nổi bật)</string>
+    <string name="label_quick_apps_mode">Lối tắt ứng dụng trên thanh</string>
+    <string name="quick_mode_pinned">Ghim app yêu thích</string>
+    <string name="quick_mode_recent">App mở gần đây</string>
+    <string name="label_recent_apps_count">Số ứng dụng hiển thị</string>
+    <string name="recent_count_off">Tắt</string>
+    <string name="recent_count_3">3 ứng dụng</string>
+    <string name="recent_count_4">4 ứng dụng</string>
+    <string name="hint_pinned_slots">Chạm vào từng ô bên dưới để chọn, đổi vị trí hoặc xóa app yêu thích ghim cố định:</string>
+    <string name="slot_pick_app">Chọn ứng dụng ghim #%1$d</string>
+    <string name="picker_pinned_title">Chọn ứng dụng để ghim</string>
+    <string name="cd_move_left">Đẩy sang trái</string>
+    <string name="cd_move_right">Đẩy sang phải</string>
+    <string name="cd_remove_pinned">Bỏ ghim ứng dụng</string>
+
+    <string name="toggle_double_tap_recents">Chạm đúp ▢ để chuyển nhanh app trước (Maps ↔ Nhạc)</string>
+    <string name="label_home_long_press">Khi nhấn giữ ○ Trang chủ:</string>
+    <string name="home_hold_notifications">Bảng thông báo</string>
+    <string name="home_hold_quick_settings">Cài đặt nhanh</string>
+    <string name="home_hold_voice">Giọng nói</string>
+    <string name="home_hold_nav_settings">Cài đặt thanh</string>
+
+    <string name="section_ergonomics">Kích thước gọn gàng khi lái xe</string>
+    <string name="slider_thickness">Độ cao / dày thanh: %1$d dp</string>
+    <string name="slider_icon_size">Cỡ biểu tượng: %1$d dp</string>
+    <string name="slider_spacing">Khoảng cách phím: %1$d dp</string>
+    <string name="slider_opacity">Độ đậm nền: %1$d%%</string>
+
+    <string name="toggle_collapse_btn">Hiện nút thu gọn nhanh trên thanh</string>
+    <string name="toggle_haptic">Rung nhẹ phản hồi khi chạm</string>
+    <string name="btn_reset_defaults">Khôi phục mặc định</string>
+
+    <string name="section_gestures_tip">Thao tác thông minh trên thanh</string>
+    <string name="gestures_tip_body">• Phím góc trái ⊞: Tự ưu tiên mở ngăn kéo ứng dụng của Launcher mặc định (Nova Launcher…).\n• Phím tắt cặp đôi [App1|App2] hoặc giữ ◫: Mở chia đôi màn hình 2 app cố định chỉ bằng 1 chạm.\n• Góc phải Đồng hồ: Xem giờ điện tử chớp : + Thứ/Ngày cùng cỡ (Vàng hổ phách / T7 Xanh lá / CN Đỏ) kèm tên đường &amp; ngày lễ; chạm để mở Cài đặt.\n• Vuốt ra mép: Thu gọn thành vạch mảnh · Chạm đúp ▢: Nhảy qua lại 2 app gần nhất.</string>
+
+    <string name="section_split_pair">Cặp Chia đôi màn hình 1 chạm</string>
+    <string name="split_pair_desc">Chạm 1 lần vào phím tắt kép (hoặc nhấn giữ phím ◫) để mở cố định 2 ứng dụng song song trên màn hình xe (ví dụ: Bản đồ + FM Connect).</string>
+    <string name="split_slot_left">Nửa Trái / Trên</string>
+    <string name="split_slot_right">Nửa Phải / Dưới</string>
+    <string name="split_slot_empty">Chọn app</string>
+    <string name="picker_split_primary_title">Chọn app nửa Trái / Trên</string>
+    <string name="picker_split_secondary_title">Chọn app nửa Phải / Dưới</string>
+    <string name="label_split_shortcut_pos">Vị trí phím tắt cặp đôi trên thanh:</string>
+    <string name="split_pos_near_apps">Cạnh dải App nhanh (Khuyên dùng)</string>
+    <string name="split_pos_near_nav">Cạnh cụm phím điều hướng</string>
+    <string name="split_pos_long_press">Chỉ giữ nút ◫ (Ẩn icon)</string>
+    <string name="btn_test_split_pair">Thử chia đôi: %1$s + %2$s</string>
+    <string name="cd_swap_split">Đổi bên trái và phải</string>
+    <string name="nav_split_pair">Chia đôi cặp ứng dụng</string>
+    <string name="toast_split_pair_missing">Hãy chọn đủ 2 ứng dụng trong Cài đặt Nav Connect</string>
+    <string name="toast_split_not_supported">Đầu xe hiện tại chưa bật hoặc không hỗ trợ chia đôi app này</string>
+
+    <string name="all_apps_title">Tất cả ứng dụng</string>
+    <string name="all_apps_search_hint">Tìm ứng dụng trên xe…</string>
+    <string name="cd_close_drawer">Đóng danh sách ứng dụng</string>
+
+    <string name="nav_all_apps">Tất cả ứng dụng</string>
+    <string name="nav_back">Quay lại</string>
+    <string name="nav_home">Trang chủ</string>
+    <string name="nav_split_screen">Chia đôi màn hình</string>
+    <string name="nav_recents">Ứng dụng đang mở</string>
+    <string name="nav_voice">Điều khiển giọng nói</string>
+    <string name="nav_clock">Đồng hồ</string>
+    <string name="cd_collapse_bar">Thu gọn thanh điều hướng</string>
+    <string name="cd_expand_bar">Mở rộng thanh điều hướng</string>
+    <string name="toast_temp_hidden">Đã tạm ẩn thanh 5 giây</string>
+    <string name="toast_no_voice_app">Không tìm thấy ứng dụng Trợ lý giọng nói trên đầu xe</string>
+
+    <string name="keep_alive_channel_name">Giữ thanh điều hướng luôn hoạt động</string>
+    <string name="keep_alive_notif_title">Nav Connect đang chạy ưu tiên</string>
+    <string name="keep_alive_notif_text">Giữ thanh điều hướng ổn định trên màn hình xe hơi</string>
+    <string name="keep_alive_active_title">Chế độ ưu tiên chống tắt nền: Đang bật</string>
+    <string name="keep_alive_prompt_title">Chống tắt khi bấm “Xóa tất cả” ứng dụng</string>
+    <string name="keep_alive_hint">Màn hình cài đặt đã tự ẩn khỏi Đa nhiệm. Hãy bật Không hạn chế pin (và thêm Nav Connect vào danh sách bảo vệ / khóa ổ khóa trên đầu xe nếu có) để bấm Xóa tất cả không làm mất thanh.</string>
+    <string name="btn_allow_keep_alive">Cho phép chạy nền ưu tiên</string>
+
+    <string name="author_name_date">Phan Minh Trí · %1$s</string>
+    <string name="btn_check_update">Kiểm tra</string>
+    <string name="btn_checking_update">Đang kiểm…</string>
+    <string name="btn_update_now">Cập nhật</string>
+    <string name="btn_update_later">Để sau</string>
+    <string name="update_dialog_title">Có bản cập nhật mới (v%1$s)</string>
+    <string name="update_dialog_compare">Hiện tại: v%1$s → Mới: v%2$s</string>
+    <string name="update_up_to_date">Bạn đang dùng bản mới nhất.</string>
+</resources>

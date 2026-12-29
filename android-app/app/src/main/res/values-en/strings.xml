@@ -1,0 +1,170 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Nav Connect</string>
+    <string name="app_subtitle">Transparent cockpit bar with 4 keys &amp; Digital Car Clock</string>
+
+    <string name="accessibility_service_summary">Transparent 4-key nav bar, All Apps, 4 pinned apps &amp; 2-tier Digital Clock.</string>
+    <string name="accessibility_service_desc">Nav Connect uses Accessibility permission to render a transparent cockpit bar, open your default launcher drawer (e.g. Nova), show 3–4 most recent apps, dodge keyboards, and trigger Back / Home / Split Screen / Recents.</string>
+
+    <string name="status_active">Active over all screens</string>
+    <string name="status_paused_bar">Accessibility enabled · Bar hidden</string>
+    <string name="status_inactive">Accessibility permission off</string>
+    <string name="status_hint_inactive">Enable Nav Connect in Accessibility Settings so navigation keys and recent app shortcuts work over every app.</string>
+    <string name="status_hint_restricted">Android 13+ tip: If the toggle is greyed out, open App Info → ⋮ menu → Allow restricted settings.</string>
+
+    <string name="btn_open_accessibility">Enable Navigation Bar</string>
+    <string name="btn_accessibility_settings">Accessibility Settings</string>
+    <string name="btn_app_info">App Info</string>
+    <string name="label_show_bar">Show floating bar</string>
+    <string name="label_collapsed_now">Collapsed</string>
+    <string name="btn_expand_now">Expand bar</string>
+
+    <string name="section_smart_avoidance">Smart App Avoidance</string>
+    <string name="android_resize_honest_note">Android prevents third-party apps from shrinking Maps/YouTube windows by 1 cm. Full transparency + auto-tuck slim handle + keyboard avoidance keeps your screen unobstructed.</string>
+    <string name="vis_auto_peek_slim">Auto-tuck slim handle</string>
+    <string name="vis_always_visible">Always show bar</string>
+    <string name="slider_auto_hide_sec">Auto-tuck after %1$ds idle</string>
+    <string name="toggle_auto_dodge_keyboard">Auto-hide while keyboard is open</string>
+
+    <string name="section_preview">Live Preview</string>
+    <string name="preview_caption_active">Tap any preview button below to test</string>
+    <string name="preview_caption_inactive">Preview of how the bar looks on your car screen</string>
+    <string name="preview_wallpaper_title">FM LIVE · 95.6 MHz</string>
+    <string name="preview_wallpaper_sub">Now playing · Car head unit</string>
+
+    <string name="section_position_style">Position, Corner &amp; Transparency</string>
+    <string name="label_dock_edge">Dock position</string>
+    <string name="edge_bottom">Bottom</string>
+    <string name="edge_left">Left</string>
+    <string name="edge_right">Right</string>
+    <string name="edge_floating">Floating</string>
+    <string name="hint_floating_drag">Floating mode: press and drag the bar anywhere on your car screen.</string>
+
+    <string name="label_bar_alignment">Pack navigation keys to</string>
+    <string name="align_left_corner">Left corner</string>
+    <string name="align_center">Center</string>
+    <string name="align_right_corner">Right corner</string>
+
+    <string name="label_bar_style">Bar shape</string>
+    <string name="style_full_strip">Full edge strip</string>
+    <string name="style_capsule">Floating pill</string>
+
+    <string name="label_theme_mode">Bar background</string>
+    <string name="theme_transparent">Transparent (0% dark strip)</string>
+    <string name="theme_dark">Night Cockpit</string>
+    <string name="theme_light">Daylight</string>
+
+    <string name="section_buttons">4 Keys, Pinned Apps &amp; Quick Shortcuts</string>
+    <string name="label_key_layout">Navigation key count</string>
+    <string name="keys_four_mode">4 keys (◁ ○ ◫ ▢)</string>
+    <string name="keys_three_mode">3 keys (◁ ○ ▢)</string>
+
+    <string name="label_button_order">Key order</string>
+    <string name="order_standard">◁ · ○ · ◫ · ▢ (Standard)</string>
+    <string name="order_reversed">▢ · ◫ · ○ · ◁ (Reversed)</string>
+
+    <string name="toggle_all_apps_button">Fixed All Apps button at left corner</string>
+    <string name="label_all_apps_behavior">All Apps button (⊞) opens:</string>
+    <string name="all_apps_default_launcher">Default Launcher (%1$s)</string>
+    <string name="all_apps_default_launcher_generic">Default Launcher Drawer</string>
+    <string name="all_apps_nav_grid">Nav Connect Grid</string>
+    <string name="toggle_clock_button">Show Digital Clock + Weekday/Date at right corner (tap for Settings)</string>
+    <string name="label_top_banner_mode">Top line above clock (road name &amp; holiday):</string>
+    <string name="top_banner_smart_auto">Smart Alternate (Recommended)</string>
+    <string name="top_banner_road_only">Road / Locality Only</string>
+    <string name="top_banner_holiday_only">Holidays Only</string>
+    <string name="top_banner_off">Off (1-tier only)</string>
+    <string name="slider_clock_flip_sec">Alternate Road ↔ Holiday every: %1$ds</string>
+    <string name="section_clock_road_voice">Digital Clock, Live Road, Holidays &amp; Voice Chime</string>
+    <string name="road_live_summary">Current road: %1$s</string>
+    <string name="road_waiting_summary">No road cached yet (enable GPS &amp; drive ~250 m)</string>
+    <string name="btn_refresh_road">Refresh GPS</string>
+    <string name="btn_grant_road_location">Allow GPS location to show roads you pass through</string>
+    <string name="toggle_half_hour_voice">Speak time aloud every half hour (:30)</string>
+    <string name="hint_half_hour_voice">Announces only at :30 (e.g. “It is 22:30”) with gentle music ducking; skips :00 top-of-hour so it never overlaps FM radio chimes.</string>
+    <string name="btn_test_speak_time">Test spoken time now</string>
+    <string name="toggle_colored_icons">Vibrant colored keys with crisp black subtitle outline</string>
+    <string name="label_quick_apps_mode">Quick app shortcuts on bar</string>
+    <string name="quick_mode_pinned">Pinned favorites</string>
+    <string name="quick_mode_recent">Recent apps</string>
+    <string name="label_recent_apps_count">Number of app shortcuts</string>
+    <string name="recent_count_off">Off</string>
+    <string name="recent_count_3">3 apps</string>
+    <string name="recent_count_4">4 apps</string>
+    <string name="hint_pinned_slots">Tap any slot below to pick, reorder, or remove your permanently pinned apps:</string>
+    <string name="slot_pick_app">Choose pinned app #%1$d</string>
+    <string name="picker_pinned_title">Pick app to pin</string>
+    <string name="cd_move_left">Move left</string>
+    <string name="cd_move_right">Move right</string>
+    <string name="cd_remove_pinned">Unpin app</string>
+
+    <string name="toggle_double_tap_recents">Double-tap ▢ to quick-switch last app</string>
+    <string name="label_home_long_press">Long-press ○ Home action:</string>
+    <string name="home_hold_notifications">Notifications</string>
+    <string name="home_hold_quick_settings">Quick Settings</string>
+    <string name="home_hold_voice">Voice Assistant</string>
+    <string name="home_hold_nav_settings">Nav Settings</string>
+
+    <string name="section_ergonomics">Compact Sizing &amp; Ergonomics</string>
+    <string name="slider_thickness">Bar height / thickness: %1$d dp</string>
+    <string name="slider_icon_size">Icon size: %1$d dp</string>
+    <string name="slider_spacing">Button spacing: %1$d dp</string>
+    <string name="slider_opacity">Background opacity: %1$d%%</string>
+
+    <string name="toggle_collapse_btn">Show quick collapse handle on bar</string>
+    <string name="toggle_haptic">Haptic feedback on touch</string>
+    <string name="btn_reset_defaults">Reset defaults</string>
+
+    <string name="section_gestures_tip">Smart Bar Gestures</string>
+    <string name="gestures_tip_body">• Left-corner ⊞ button: Opens your default launcher drawer (e.g. Nova Launcher).\n• Split Pair badge [App1|App2] or hold ◫: Launch your preset 2-app split screen in 1 tap.\n• Right-corner Clock: Blinking digital clock + equal-size Weekday/Date (Amber / Green Sat / Red Sun) with road &amp; holiday tags; tap for Settings.\n• Swipe toward edge: Tuck into slim handle · Double-tap ▢: Quick-switch last two apps.</string>
+
+    <string name="section_split_pair">1-Tap Split-Screen App Pair</string>
+    <string name="split_pair_desc">Tap the mini dual-app shortcut (or long-press ◫) to launch two preset apps side by side (e.g., Maps + FM Connect).</string>
+    <string name="split_slot_left">Left / Top App</string>
+    <string name="split_slot_right">Right / Bottom App</string>
+    <string name="split_slot_empty">Pick app</string>
+    <string name="picker_split_primary_title">Pick Left / Top App</string>
+    <string name="picker_split_secondary_title">Pick Right / Bottom App</string>
+    <string name="label_split_shortcut_pos">Shortcut position on bar:</string>
+    <string name="split_pos_near_apps">Next to Quick Apps (Recommended)</string>
+    <string name="split_pos_near_nav">Next to Nav Keys</string>
+    <string name="split_pos_long_press">Hold ◫ only (Hide badge)</string>
+    <string name="btn_test_split_pair">Test split pair: %1$s + %2$s</string>
+    <string name="cd_swap_split">Swap left and right apps</string>
+    <string name="nav_split_pair">Launch split-screen pair</string>
+    <string name="toast_split_pair_missing">Please select both apps in Nav Connect Settings</string>
+    <string name="toast_split_not_supported">This head unit or app does not support split screen</string>
+
+    <string name="all_apps_title">All Apps</string>
+    <string name="all_apps_search_hint">Search installed apps…</string>
+    <string name="cd_close_drawer">Close app drawer</string>
+
+    <string name="nav_all_apps">All Apps</string>
+    <string name="nav_back">Back</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_split_screen">Split screen</string>
+    <string name="nav_recents">Recent apps</string>
+    <string name="nav_voice">Voice control</string>
+    <string name="nav_clock">Clock</string>
+    <string name="cd_collapse_bar">Collapse navigation bar</string>
+    <string name="cd_expand_bar">Expand navigation bar</string>
+    <string name="toast_temp_hidden">Navigation bar hidden for 5s</string>
+    <string name="toast_no_voice_app">No voice assistant app found on head unit</string>
+
+    <string name="keep_alive_channel_name">Navigation bar keep-alive</string>
+    <string name="keep_alive_notif_title">Nav Connect priority active</string>
+    <string name="keep_alive_notif_text">Keeps the floating navigation bar alive over car apps</string>
+    <string name="keep_alive_active_title">Priority keep-alive protection: Active</string>
+    <string name="keep_alive_prompt_title">Prevent closing on “Clear All” Recents</string>
+    <string name="keep_alive_hint">Settings is hidden from Recents. Allow unrestricted background running (and whitelist Nav Connect in your head-unit memory cleaner if present) so Clear All never kills the bar.</string>
+    <string name="btn_allow_keep_alive">Allow unrestricted background</string>
+
+    <string name="author_name_date">Phan Minh Trí · %1$s</string>
+    <string name="btn_check_update">Check</string>
+    <string name="btn_checking_update">Checking…</string>
+    <string name="btn_update_now">Update</string>
+    <string name="btn_update_later">Later</string>
+    <string name="update_dialog_title">New update available (v%1$s)</string>
+    <string name="update_dialog_compare">Current: v%1$s → New: v%2$s</string>
+    <string name="update_up_to_date">You are on the latest version.</string>
+</resources>

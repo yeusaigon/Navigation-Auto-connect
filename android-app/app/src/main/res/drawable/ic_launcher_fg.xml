@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Floating Navigation Pill Container -->
+    <path android:pathData="M34,39L74,39A12,12 0,0 1,86 51L86,57A12,12 0,0 1,74 69L34,69A12,12 0,0 1,22 57L22,51A12,12 0,0 1,34 39Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="86"
+                android:endY="69"
+                android:startX="22"
+                android:startY="39"
+                android:type="linear">
+                <item android:color="#FF0EA5E9" android:offset="0" />
+                <item android:color="#FF2563EB" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Back Triangle -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M30,54L40,48L40,60Z"
+        android:strokeColor="#F5F5F7"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="2.6" />
+
+    <!-- Home Circle -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,54m-5.5,0a5.5,5.5 0,1 1,11 0a5.5,5.5 0,1 1,-11 0"
+        android:strokeColor="#F5F5F7"
+        android:strokeWidth="2.6" />
+
+    <!-- Recents Square -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M68,48.5L76,48.5A1.5,1.5 0,0 1,77.5 50L77.5,58A1.5,1.5 0,0 1,76 59.5L68,59.5A1.5,1.5 0,0 1,66.5 58L66.5,50A1.5,1.5 0,0 1,68 48.5Z"
+        android:strokeColor="#F5F5F7"
+        android:strokeLineJoin="round"
+        android:strokeWidth="2.6" />
+
+    <!-- Shared Connect Open Family bottom steering / wave arc -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M34,82C46,87 62,87 74,82"
+        android:strokeColor="#32ADE6"
+        android:strokeLineCap="round"
+        android:strokeWidth="3" />
+</vector>

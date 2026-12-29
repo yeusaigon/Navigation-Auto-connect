@@ -1,0 +1,2222 @@
+package vn.connectopen.nav.service
+
+import android.Manifest
+import android.accessibilityservice.AccessibilityService
+import android.annotation.SuppressLint
+import android.content.BroadcastReceiver
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.Outline
+import android.graphics.PixelFormat
+import android.graphics.Typeface
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.speech.RecognizerIntent
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
+import android.view.ViewOutlineProvider
+import android.view.WindowManager
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityWindowInfo
+import android.view.animation.OvershootInterpolator
+import android.view.inputmethod.InputMethodManager
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.Toast
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import vn.connectopen.nav.AllAppsActivity
+import vn.connectopen.nav.MainActivity
+import vn.connectopen.nav.R
+import vn.connectopen.nav.data.ClockCyclePolicy
+import vn.connectopen.nav.data.HolidayCalendarPolicy
+import vn.connectopen.nav.data.HolidayEmblem
+import vn.connectopen.nav.data.NavAction
+import vn.connectopen.nav.data.NavAllAppsBehavior
+import vn.connectopen.nav.data.NavBarAlignment
+import vn.connectopen.nav.data.NavBarStyle
+import vn.connectopen.nav.data.NavDockEdge
+import vn.connectopen.nav.data.NavHomeLongPressAction
+import vn.connectopen.nav.data.NavPreferencesStore
+import vn.connectopen.nav.data.NavQuickAppsMode
+import vn.connectopen.nav.data.NavSettings
+import vn.connectopen.nav.data.NavSplitPairShortcutPosition
+import vn.connectopen.nav.data.NavThemeMode
+import vn.connectopen.nav.data.NavVisibilityMode
+import vn.connectopen.nav.data.RecentAppsPolicy
+import vn.connectopen.nav.data.RoadLocationFormatter
+import vn.connectopen.nav.data.RoadLocationService
+import vn.connectopen.nav.data.SpeechTimePolicy
+import vn.connectopen.nav.data.TopBannerMode
+import vn.connectopen.nav.data.TopBannerSlotType
+import java.util.Calendar
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/**
+ * System-wide car head-unit navigation overlay service:
+ * - True 0% transparent option (zero dark horizontal strip)
+ * - Fixed left-corner All Apps launcher button (respecting default launcher e.g. Nova)
+ * - 4 Navigation keys (Back · Home · Split Screen · Recents) + Voice Microphone
+ * - Colored glowing icons with contrast drop shadows so keys stay crisp on any background
+ * - Pinned 3-4 favorite apps OR automatic 3-4 most recent apps strip
+ * - Right-corner Clock icon + live HH:mm time
+ * - Smart Auto-Peek slim handle & Keyboard Auto-Dodge
+ */
+class CarNavAccessibilityService : AccessibilityService() {
+
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private lateinit var prefsStore: NavPreferencesStore
+    private lateinit var windowManager: WindowManager
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val bounceInterpolator = OvershootInterpolator(1.6f)
+
+    private var overlayView: View? = null
+    private var layoutParams: WindowManager.LayoutParams? = null
+    private var currentSettings: NavSettings = NavSettings()
+    private var storedRecentPackages: List<String> = emptyList()
+    private var displayQuickPackages: List<String> = emptyList()
+    private var displaySplitPair: Pair<String?, String?> = null to null
+    private var currentRoadLabel: String? = null
+    private var lastRoadLat: Double? = null
+    private var lastRoadLng: Double? = null
+    private var lastRoadFetchMs: Long = 0L
+    private var roadFreshUntilMs: Long = 0L
+    private var observerJob: Job? = null
+
+    private var tempHidden: Boolean = false
+    private var keyboardVisible: Boolean = false
+    private var autoPeekTucked: Boolean = false
+    private var lastRecentsTapMs: Long = 0L
+
+    private var activeClockFlipRunnable: Runnable? = null
+    private var activeColonBlinkRunnable: Runnable? = null
+    private var activeClockTimeView: SubtitleTextView? = null
+    private var activeClockDateView: SubtitleTextView? = null
+    private var activeClockBottomRow: LinearLayout? = null
+    private var activeTierTopRow: LinearLayout? = null
+    private var activeLeftEmblemView: FestiveEmblemView? = null
+    private var activeRightEmblemView: FestiveEmblemView? = null
+    private var activeTierTextView: SubtitleTextView? = null
+
+    private var colonVisible: Boolean = true
+    private var preferHolidayPhase: Boolean = false
+    private var lastRenderedKey: RenderKey? = null
+    private var lastSpokenHalfHourSlot: String? = null
+    private var timeTickRegistered: Boolean = false
+    private var locationListener: LocationListener? = null
+    private var locationListening: Boolean = false
+
+    private var tts: TextToSpeech? = null
+    private var ttsReady: Boolean = false
+    private var pendingSpeechText: String? = null
+    private var activeFocusRequest: AudioFocusRequest? = null
+
+    private val timeTickReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == Intent.ACTION_TIME_TICK) {
+                onMinuteTick()
+            }
+        }
+    }
+
+    private val restoreBarRunnable = Runnable {
+        tempHidden = false
+        renderOverlay(currentSettings)
+    }
+
+    private val autoPeekRunnable = Runnable {
+        if (currentSettings.visibilityMode == NavVisibilityMode.AUTO_PEEK_SLIM &&
+            currentSettings.dockEdge != NavDockEdge.FLOATING &&
+            !currentSettings.isCollapsed &&
+            !autoPeekTucked
+        ) {
+            autoPeekTucked = true
+            renderOverlay(currentSettings)
+        }
+    }
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+        prefsStore = NavPreferencesStore(applicationContext)
+        NavServiceState.attach(this)
+        NavKeepAliveService.start(applicationContext)
+        registerTimeTickReceiver()
+
+        observerJob?.cancel()
+        observerJob = serviceScope.launch {
+            prefsStore.ensureCompactV18DefaultsIfNeeded()
+            combine(
+                prefsStore.settingsFlow,
+                prefsStore.recentAppsFlow,
+                prefsStore.pinnedAppsFlow,
+                prefsStore.splitPairFlow,
+                prefsStore.roadLabelFlow
+            ) { values ->
+                @Suppress("UNCHECKED_CAST")
+                val settings = values[0] as NavSettings
+                @Suppress("UNCHECKED_CAST")
+                val recent = values[1] as List<String>
+                @Suppress("UNCHECKED_CAST")
+                val pinnedPair = values[2] as Pair<List<String>, Boolean>
+                @Suppress("UNCHECKED_CAST")
+                val splitPair = values[3] as Triple<String?, String?, Boolean>
+                val road = values[4] as String?
+                ServiceSnapshot(settings, recent, pinnedPair, splitPair, road)
+            }.collectLatest { snap ->
+                val settings = snap.settings
+                val modeChangedToAlways =
+                    currentSettings.visibilityMode != NavVisibilityMode.ALWAYS_VISIBLE &&
+                        settings.visibilityMode == NavVisibilityMode.ALWAYS_VISIBLE
+                currentSettings = settings
+                storedRecentPackages = snap.recent
+                if (snap.road != null && currentRoadLabel == null) {
+                    currentRoadLabel = snap.road
+                }
+                val launchables = queryLaunchablePackages()
+                val ignored = buildIgnoredPackageSet()
+                displayQuickPackages = resolveQuickApps(
+                    settings = settings,
+                    recent = snap.recent,
+                    pinned = snap.pinnedPair.first,
+                    hasCustomizedPinned = snap.pinnedPair.second,
+                    launchables = launchables,
+                    ignored = ignored
+                )
+                displaySplitPair = RecentAppsPolicy.resolveSplitPair(
+                    primaryPkg = snap.splitPair.first,
+                    secondaryPkg = snap.splitPair.second,
+                    hasCustomizedPair = snap.splitPair.third,
+                    installedLaunchables = launchables,
+                    extraIgnored = ignored
+                )
+                if (settings.topBannerMode == TopBannerMode.SMART_AUTO ||
+                    settings.topBannerMode == TopBannerMode.ROAD_ONLY
+                ) {
+                    registerLocationUpdatesIfNeeded()
+                    if (currentRoadLabel == null) {
+                        refreshRoadAsync(force = false)
+                    }
+                } else {
+                    unregisterLocationUpdates()
+                }
+                if (modeChangedToAlways) autoPeekTucked = false
+
+                val newKey = RenderKey(settings, displayQuickPackages, displaySplitPair)
+                val structureChanged = newKey != lastRenderedKey
+                if (!tempHidden && (structureChanged || overlayView == null)) {
+                    lastRenderedKey = newKey
+                    renderOverlay(settings)
+                } else {
+                    refreshActiveClockBlock(animateTopSwap = false)
+                }
+            }
+        }
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        val eventType = event?.eventType ?: return
+
+        if (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            val pkg = event.packageName?.toString()
+            if (!pkg.isNullOrBlank()) {
+                recordForegroundPackageIfLaunchable(pkg)
+            }
+        }
+
+        if (!currentSettings.autoDodgeKeyboard) {
+            if (keyboardVisible) {
+                keyboardVisible = false
+                renderOverlay(currentSettings)
+            }
+            return
+        }
+
+        if (eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED ||
+            eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+        ) {
+            val imeNow = runCatching {
+                windows?.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD } == true
+            }.getOrDefault(false)
+
+            if (imeNow != keyboardVisible) {
+                keyboardVisible = imeNow
+                renderOverlay(currentSettings)
+            }
+        }
+    }
+
+    override fun onInterrupt() = Unit
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        unregisterTimeTickReceiver()
+        unregisterLocationUpdates()
+        cancelTimers()
+        releaseTts()
+        removeOverlay()
+        NavKeepAliveService.stop(applicationContext)
+        NavServiceState.detach(this)
+        return super.onUnbind(intent)
+    }
+
+    fun reassertOverlay() {
+        mainHandler.post {
+            if (!tempHidden && currentSettings.barEnabled) {
+                renderOverlay(currentSettings)
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        unregisterTimeTickReceiver()
+        unregisterLocationUpdates()
+        cancelTimers()
+        releaseTts()
+        observerJob?.cancel()
+        removeOverlay()
+        NavServiceState.detach(this)
+        serviceScope.cancel()
+        super.onDestroy()
+    }
+
+    fun executeNavAction(action: NavAction): Boolean {
+        scheduleAutoPeekIfNeeded()
+        return when (action) {
+            NavAction.ALL_APPS -> openAllAppsDrawer()
+            NavAction.BACK -> performGlobalAction(GLOBAL_ACTION_BACK)
+            NavAction.HOME -> {
+                val ok = performGlobalAction(GLOBAL_ACTION_HOME)
+                if (!ok) {
+                    runCatching {
+                        val homeIntent = Intent(Intent.ACTION_MAIN).apply {
+                            addCategory(Intent.CATEGORY_HOME)
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        startActivity(homeIntent)
+                    }
+                }
+                true
+            }
+            NavAction.SPLIT_SCREEN -> {
+                val ok = performGlobalAction(GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)
+                if (!ok) performGlobalAction(GLOBAL_ACTION_RECENTS) else true
+            }
+            NavAction.RECENTS -> handleRecentsTap()
+        }
+    }
+
+    private fun openAllAppsDrawer(): Boolean {
+        if (currentSettings.allAppsBehavior == NavAllAppsBehavior.DEFAULT_LAUNCHER_FIRST) {
+            val defaultHomePkg = resolveDefaultHomePackage()
+            if (defaultHomePkg == NOVA_LAUNCHER_PKG && tryOpenNovaAppDrawer()) {
+                return true
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                performGlobalAction(GLOBAL_ACTION_ACCESSIBILITY_ALL_APPS)
+            ) {
+                return true
+            }
+            if (defaultHomePkg == null && tryOpenNovaAppDrawer()) {
+                return true
+            }
+        }
+        return runCatching {
+            val intent = Intent(this, AllAppsActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            }
+            startActivity(intent)
+            true
+        }.getOrDefault(false)
+    }
+
+    private fun resolveDefaultHomePackage(): String? {
+        return runCatching {
+            val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            val resolved = packageManager.resolveActivity(homeIntent, PackageManager.MATCH_DEFAULT_ONLY)
+            val pkg = resolved?.activityInfo?.packageName
+            if (pkg == null || pkg == "android") null else pkg
+        }.getOrNull()
+    }
+
+    private fun tryOpenNovaAppDrawer(): Boolean {
+        return runCatching {
+            val intent = Intent("com.teslacoilsw.launcher.ACTION").apply {
+                component = ComponentName(
+                    NOVA_LAUNCHER_PKG,
+                    "com.teslacoilsw.launcher.NovaShortcutHandler"
+                )
+                putExtra("LAUNCHER_ACTION", "APP_DRAWER")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            val info = packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
+            if (info?.activityInfo?.exported == true) {
+                startActivity(intent)
+                true
+            } else {
+                false
+            }
+        }.getOrDefault(false)
+    }
+
+    private fun launchVoiceAssistant(): Boolean {
+        val candidates = listOf(
+            Intent(Intent.ACTION_VOICE_COMMAND),
+            Intent(Intent.ACTION_ASSIST),
+            Intent(RecognizerIntent.ACTION_WEB_SEARCH)
+        )
+        for (intent in candidates) {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val resolved = packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
+            if (resolved != null) {
+                val ok = runCatching { startActivity(intent) }.isSuccess
+                if (ok) return true
+            }
+        }
+        Toast.makeText(this, getString(R.string.toast_no_voice_app), Toast.LENGTH_SHORT).show()
+        return false
+    }
+
+    private fun launchQuickApp(pkg: String) {
+        scheduleAutoPeekIfNeeded()
+        runCatching {
+            val intent = packageManager.getLaunchIntentForPackage(pkg)?.apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+            }
+            if (intent != null) {
+                startActivity(intent)
+            }
+        }
+    }
+
+    private fun handleRecentsTap(): Boolean {
+        val now = System.currentTimeMillis()
+        val isDoubleTap = currentSettings.doubleTapRecentsSwitch && (now - lastRecentsTapMs in 80L..420L)
+        lastRecentsTapMs = now
+        val ok = performGlobalAction(GLOBAL_ACTION_RECENTS)
+        if (isDoubleTap) {
+            lastRecentsTapMs = 0L
+            mainHandler.postDelayed({ performGlobalAction(GLOBAL_ACTION_RECENTS) }, 220L)
+        }
+        return ok
+    }
+
+    private fun executeHomeLongPress() {
+        scheduleAutoPeekIfNeeded()
+        when (currentSettings.homeLongPressAction) {
+            NavHomeLongPressAction.NOTIFICATIONS -> performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
+            NavHomeLongPressAction.QUICK_SETTINGS -> performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
+            NavHomeLongPressAction.VOICE_ASSISTANT -> launchVoiceAssistant()
+            NavHomeLongPressAction.OPEN_NAV_SETTINGS -> openHostSettingsApp()
+        }
+    }
+
+    private fun recordForegroundPackageIfLaunchable(pkg: String) {
+        val ignored = buildIgnoredPackageSet()
+        if (pkg in ignored) return
+        if (packageManager.getLaunchIntentForPackage(pkg) == null) return
+
+        val updated = RecentAppsPolicy.recordOpenedApp(
+            current = storedRecentPackages,
+            packageName = pkg,
+            maxCount = 4,
+            extraIgnored = ignored
+        )
+        if (updated != storedRecentPackages) {
+            storedRecentPackages = updated
+            serviceScope.launch { prefsStore.saveRecentApps(updated) }
+        }
+    }
+
+    private fun queryLaunchablePackages(): List<String> {
+        val mainIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        return runCatching {
+            packageManager.queryIntentActivities(mainIntent, PackageManager.MATCH_ALL)
+                .mapNotNull { it.activityInfo?.packageName }
+                .distinct()
+        }.getOrDefault(emptyList())
+    }
+
+    private fun resolveQuickApps(
+        settings: NavSettings,
+        recent: List<String>,
+        pinned: List<String>,
+        hasCustomizedPinned: Boolean,
+        launchables: List<String>,
+        ignored: Set<String>
+    ): List<String> {
+        val count = settings.recentAppsCount
+        if (count <= 0) return emptyList()
+
+        return when (settings.quickAppsMode) {
+            NavQuickAppsMode.PINNED -> RecentAppsPolicy.resolvePinnedApps(
+                pinned = pinned,
+                hasCustomizedPinned = hasCustomizedPinned,
+                installedLaunchables = launchables,
+                maxCount = count,
+                extraIgnored = ignored
+            )
+            NavQuickAppsMode.RECENT -> RecentAppsPolicy.mergeWithSeeds(
+                recent = recent,
+                installedLaunchables = launchables,
+                maxCount = count,
+                extraIgnored = ignored
+            )
+        }
+    }
+
+    fun launchSplitPair(): Boolean {
+        scheduleAutoPeekIfNeeded()
+        val pkgA = displaySplitPair.first
+        val pkgB = displaySplitPair.second
+        if (pkgA.isNullOrBlank() || pkgB.isNullOrBlank()) {
+            Toast.makeText(this, getString(R.string.toast_split_pair_missing), Toast.LENGTH_SHORT).show()
+            openHostSettingsApp()
+            return false
+        }
+        val intentA = packageManager.getLaunchIntentForPackage(pkgA)?.apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+        }
+        val intentB = packageManager.getLaunchIntentForPackage(pkgB)?.apply {
+            addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT or
+                    Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
+            )
+        }
+        if (intentA == null || intentB == null) {
+            Toast.makeText(this, getString(R.string.toast_split_pair_missing), Toast.LENGTH_SHORT).show()
+            return false
+        }
+
+        return runCatching {
+            startActivity(intentA)
+            mainHandler.postDelayed({
+                val splitOk = performGlobalAction(GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)
+                if (!splitOk) {
+                    Toast.makeText(this, getString(R.string.toast_split_not_supported), Toast.LENGTH_SHORT).show()
+                }
+                mainHandler.postDelayed({
+                    runCatching { startActivity(intentB) }
+                }, 460L)
+            }, 360L)
+            true
+        }.getOrDefault(false)
+    }
+
+    private fun buildIgnoredPackageSet(): Set<String> {
+        val ignored = HashSet<String>()
+        ignored.add(packageName)
+        runCatching {
+            val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            packageManager.resolveActivity(homeIntent, PackageManager.MATCH_DEFAULT_ONLY)
+                ?.activityInfo?.packageName
+                ?.let { ignored.add(it) }
+        }
+        runCatching {
+            val imm = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager
+            imm?.enabledInputMethodList?.forEach { ignored.add(it.packageName) }
+        }
+        return ignored
+    }
+
+    private fun renderOverlay(settings: NavSettings) {
+        mainHandler.removeCallbacks(autoPeekRunnable)
+        val shouldHideForKeyboard = keyboardVisible &&
+            settings.autoDodgeKeyboard &&
+            (settings.dockEdge == NavDockEdge.BOTTOM || settings.dockEdge == NavDockEdge.FLOATING)
+
+        if (!settings.barEnabled || tempHidden || shouldHideForKeyboard) {
+            removeOverlay()
+            return
+        }
+
+        val showSlimHandle = settings.shouldUseSlimEdgeHandle() ||
+            (autoPeekTucked && settings.visibilityMode == NavVisibilityMode.AUTO_PEEK_SLIM && settings.dockEdge != NavDockEdge.FLOATING)
+
+        val view = when {
+            settings.isCollapsed && settings.dockEdge == NavDockEdge.FLOATING -> buildCollapsedFloatingBubble(settings)
+            showSlimHandle -> buildSlimEdgeHandle(settings)
+            else -> buildNavBarView(settings)
+        }
+        val params = buildLayoutParams(settings, showSlimHandle)
+
+        removeOverlay()
+        try {
+            windowManager.addView(view, params)
+            overlayView = view
+            layoutParams = params
+            NavServiceState.reportError(null)
+            if (!showSlimHandle && !settings.isCollapsed) {
+                scheduleAutoPeekIfNeeded()
+            }
+        } catch (t: Throwable) {
+            NavServiceState.reportError(t.localizedMessage ?: t.javaClass.simpleName)
+        }
+    }
+
+    private fun scheduleAutoPeekIfNeeded() {
+        mainHandler.removeCallbacks(autoPeekRunnable)
+        if (currentSettings.visibilityMode == NavVisibilityMode.AUTO_PEEK_SLIM &&
+            currentSettings.dockEdge != NavDockEdge.FLOATING &&
+            !currentSettings.isCollapsed &&
+            !autoPeekTucked
+        ) {
+            mainHandler.postDelayed(autoPeekRunnable, currentSettings.autoHideTimeoutMillis())
+        }
+    }
+
+    private fun expandFromAutoPeek() {
+        autoPeekTucked = false
+        if (currentSettings.isCollapsed) {
+            serviceScope.launch { prefsStore.update { it.copy(isCollapsed = false) } }
+        } else {
+            renderOverlay(currentSettings)
+        }
+    }
+
+    private fun tuckToSlimHandle() {
+        if (currentSettings.dockEdge == NavDockEdge.FLOATING) {
+            serviceScope.launch { prefsStore.update { it.copy(isCollapsed = true) } }
+            return
+        }
+        autoPeekTucked = true
+        renderOverlay(currentSettings)
+    }
+
+    private fun removeOverlay() {
+        stopClockTimers()
+        activeClockTimeView = null
+        activeClockDateView = null
+        activeClockBottomRow = null
+        activeTierTopRow = null
+        activeLeftEmblemView = null
+        activeRightEmblemView = null
+        activeTierTextView = null
+        overlayView?.let { existing ->
+            runCatching { windowManager.removeViewImmediate(existing) }
+        }
+        overlayView = null
+        layoutParams = null
+    }
+
+    private fun stopClockTimers() {
+        activeClockFlipRunnable?.let { mainHandler.removeCallbacks(it) }
+        activeClockFlipRunnable = null
+        activeColonBlinkRunnable?.let { mainHandler.removeCallbacks(it) }
+        activeColonBlinkRunnable = null
+    }
+
+    private fun cancelTimers() {
+        mainHandler.removeCallbacks(restoreBarRunnable)
+        mainHandler.removeCallbacks(autoPeekRunnable)
+        stopClockTimers()
+    }
+
+    private fun buildLayoutParams(settings: NavSettings, showSlimHandle: Boolean): WindowManager.LayoutParams {
+        val thicknessPx = dp(settings.barThicknessDp)
+        val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+
+        if (settings.isCollapsed && settings.dockEdge == NavDockEdge.FLOATING) {
+            val bubblePx = dp(46)
+            return WindowManager.LayoutParams(
+                bubblePx,
+                bubblePx,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                flags,
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.TOP or Gravity.START
+                x = settings.floatingX
+                y = settings.floatingY
+            }
+        }
+
+        if (showSlimHandle) {
+            val isVertical = settings.isVerticalBar()
+            val slimBreadth = dp(18)
+            val slimLength = dp(132)
+            val gravity = when (settings.dockEdge) {
+                NavDockEdge.BOTTOM -> when (settings.barAlignment) {
+                    NavBarAlignment.LEFT_CORNER -> Gravity.BOTTOM or Gravity.START
+                    NavBarAlignment.CENTER -> Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                    NavBarAlignment.RIGHT_CORNER -> Gravity.BOTTOM or Gravity.END
+                }
+                NavDockEdge.LEFT -> Gravity.START or Gravity.CENTER_VERTICAL
+                NavDockEdge.RIGHT -> Gravity.END or Gravity.CENTER_VERTICAL
+                NavDockEdge.FLOATING -> Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            }
+            return WindowManager.LayoutParams(
+                if (isVertical) slimBreadth else slimLength,
+                if (isVertical) slimLength else slimBreadth,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                flags,
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                this.gravity = gravity
+                if (isVertical) {
+                    x = dp(2)
+                } else {
+                    y = dp(2)
+                    if (settings.barAlignment != NavBarAlignment.CENTER) x = dp(16)
+                }
+            }
+        }
+
+        val isVertical = settings.isVerticalBar()
+        val isFullStrip = settings.barStyle == NavBarStyle.FULL_STRIP && settings.dockEdge != NavDockEdge.FLOATING
+        val width = when {
+            settings.dockEdge == NavDockEdge.FLOATING -> WindowManager.LayoutParams.WRAP_CONTENT
+            isVertical -> thicknessPx
+            isFullStrip -> WindowManager.LayoutParams.MATCH_PARENT
+            else -> WindowManager.LayoutParams.WRAP_CONTENT
+        }
+        val height = when {
+            settings.dockEdge == NavDockEdge.FLOATING -> WindowManager.LayoutParams.WRAP_CONTENT
+            !isVertical -> thicknessPx
+            isFullStrip -> WindowManager.LayoutParams.MATCH_PARENT
+            else -> WindowManager.LayoutParams.WRAP_CONTENT
+        }
+
+        val gravity = when (settings.dockEdge) {
+            NavDockEdge.BOTTOM -> when {
+                isFullStrip -> Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                settings.barAlignment == NavBarAlignment.LEFT_CORNER -> Gravity.BOTTOM or Gravity.START
+                settings.barAlignment == NavBarAlignment.RIGHT_CORNER -> Gravity.BOTTOM or Gravity.END
+                else -> Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            }
+            NavDockEdge.LEFT -> when {
+                isFullStrip -> Gravity.START or Gravity.CENTER_VERTICAL
+                settings.barAlignment == NavBarAlignment.LEFT_CORNER -> Gravity.START or Gravity.TOP
+                settings.barAlignment == NavBarAlignment.RIGHT_CORNER -> Gravity.START or Gravity.BOTTOM
+                else -> Gravity.START or Gravity.CENTER_VERTICAL
+            }
+            NavDockEdge.RIGHT -> when {
+                isFullStrip -> Gravity.END or Gravity.CENTER_VERTICAL
+                settings.barAlignment == NavBarAlignment.LEFT_CORNER -> Gravity.END or Gravity.TOP
+                settings.barAlignment == NavBarAlignment.RIGHT_CORNER -> Gravity.END or Gravity.BOTTOM
+                else -> Gravity.END or Gravity.CENTER_VERTICAL
+            }
+            NavDockEdge.FLOATING -> Gravity.TOP or Gravity.START
+        }
+
+        return WindowManager.LayoutParams(
+            width,
+            height,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            flags,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            this.gravity = gravity
+            if (settings.dockEdge == NavDockEdge.FLOATING) {
+                x = settings.floatingX
+                y = settings.floatingY
+            } else if (!isFullStrip) {
+                when (settings.dockEdge) {
+                    NavDockEdge.BOTTOM -> {
+                        y = dp(2)
+                        if (settings.barAlignment != NavBarAlignment.CENTER) x = dp(6)
+                    }
+                    NavDockEdge.LEFT, NavDockEdge.RIGHT -> {
+                        x = dp(2)
+                        if (settings.barAlignment != NavBarAlignment.CENTER) y = dp(6)
+                    }
+                    NavDockEdge.FLOATING -> Unit
+                }
+            }
+        }
+    }
+
+    private fun buildSlimEdgeHandle(settings: NavSettings): View {
+        val isLight = settings.themeMode == NavThemeMode.LIGHT_DAY
+        val isVertical = settings.isVerticalBar()
+        val pillColor = if (isLight) Color.argb(175, 245, 247, 250) else Color.argb(130, 14, 18, 26)
+        val strokeColor = Color.argb(140, 56, 189, 248)
+        val glyphColor = if (isLight) Color.argb(235, 17, 24, 39) else Color.argb(240, 245, 245, 247)
+
+        val handle = FrameLayout(this).apply {
+            contentDescription = getString(R.string.cd_expand_bar)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(99).toFloat()
+                setColor(pillColor)
+                setStroke(dp(1), strokeColor)
+            }
+        }
+        val glyph = NavGlyphView(this).apply {
+            this.glyph = if (isVertical) {
+                NavGlyphView.Glyph.SLIM_BAR_VERTICAL
+            } else {
+                NavGlyphView.Glyph.SLIM_BAR_HORIZONTAL
+            }
+            this.iconColor = glyphColor
+            this.enableDropShadow = false
+            this.glyphSizePx = dp(22).toFloat()
+        }
+        handle.addView(
+            glyph,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+
+        attachInteractiveTouch(
+            targetView = handle,
+            allowDrag = false,
+            haptic = settings.hapticEnabled,
+            onClick = { expandFromAutoPeek() },
+            onLongClick = { openHostSettingsApp() },
+            onSwipeInward = { expandFromAutoPeek() }
+        )
+        return handle
+    }
+
+    private fun buildCollapsedFloatingBubble(settings: NavSettings): View {
+        val isLight = settings.themeMode == NavThemeMode.LIGHT_DAY
+        val alphaInt = (settings.backgroundAlpha() * 255).roundToInt().coerceIn(110, 245)
+        val bgColor = if (isLight) Color.argb(alphaInt, 248, 250, 252) else Color.argb(alphaInt, 14, 17, 24)
+        val strokeColor = Color.argb(145, 56, 189, 248)
+        val iconColor = if (isLight) Color.parseColor("#111827") else Color.parseColor("#F5F5F7")
+
+        val bubble = FrameLayout(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(bgColor)
+                setStroke(dp(1), strokeColor)
+            }
+            contentDescription = getString(R.string.cd_expand_bar)
+        }
+        val glyph = NavGlyphView(this).apply {
+            this.glyph = NavGlyphView.Glyph.EXPAND
+            this.iconColor = iconColor
+            this.enableDropShadow = true
+            this.glyphSizePx = dp(22).toFloat()
+        }
+        bubble.addView(
+            glyph,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+        attachInteractiveTouch(
+            targetView = bubble,
+            allowDrag = true,
+            haptic = settings.hapticEnabled,
+            onClick = { expandFromAutoPeek() },
+            onLongClick = { openHostSettingsApp() }
+        )
+        return bubble
+    }
+
+    private fun buildNavBarView(settings: NavSettings): View {
+        val isLight = settings.themeMode == NavThemeMode.LIGHT_DAY
+        val isTransparent = settings.isFullyTransparentBar()
+        val alphaInt = (settings.backgroundAlpha() * 255).roundToInt().coerceIn(0, 245)
+
+        val bgColor = when {
+            isTransparent -> Color.TRANSPARENT
+            isLight -> Color.argb(alphaInt, 250, 251, 253)
+            else -> Color.argb(alphaInt, 10, 12, 16)
+        }
+        val strokeColor = when {
+            isTransparent -> Color.TRANSPARENT
+            isLight -> Color.argb(42, 17, 24, 39)
+            else -> Color.argb(48, 255, 255, 255)
+        }
+
+        val monochromeIconColor = if (isLight && !isTransparent) Color.parseColor("#111827") else Color.parseColor("#F8FAFC")
+        val secondaryIconColor = if (isLight && !isTransparent) Color.parseColor("#4B5563") else Color.parseColor("#E2E8F0")
+        val dividerColor = when {
+            isTransparent -> Color.argb(72, 255, 255, 255)
+            isLight -> Color.argb(36, 17, 24, 39)
+            else -> Color.argb(44, 255, 255, 255)
+        }
+        val useContrastShadow = isTransparent || settings.coloredIcons
+        val isVertical = settings.isVerticalBar()
+        val isFullStrip = settings.barStyle == NavBarStyle.FULL_STRIP && settings.dockEdge != NavDockEdge.FLOATING
+        val allowDrag = settings.dockEdge == NavDockEdge.FLOATING
+
+        val container = LinearLayout(this).apply {
+            orientation = if (isVertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+            gravity = if (isVertical) Gravity.CENTER_HORIZONTAL else Gravity.BOTTOM
+            if (isTransparent) {
+                background = null
+            } else {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    setColor(bgColor)
+                    if (!isFullStrip) {
+                        cornerRadius = dp(24).toFloat()
+                        setStroke(dp(1), strokeColor)
+                    } else {
+                        cornerRadius = 0f
+                        setStroke(dp(1), Color.argb(24, 255, 255, 255))
+                    }
+                }
+            }
+            val padSide = if (isFullStrip) dp(8) else dp(6)
+            if (isVertical) {
+                setPadding(0, padSide, 0, padSide)
+            } else {
+                setPadding(padSide, 0, padSide, dp(4))
+            }
+        }
+
+        // Uniform bottom-row slot height so all nav keys, app icons, and clock digits sit evenly from bottom edge
+        val breadthPx = if (isVertical) {
+            dp((settings.barThicknessDp - 2).coerceAtLeast(30))
+        } else {
+            dp(30)
+        }
+        val keySizePx = dp((settings.iconSizeDp + 16).coerceIn(34, 46))
+        val spacingPx = dp(settings.buttonSpacingDp)
+        val iconPx = dp(settings.iconSizeDp).toFloat()
+
+        // 1. Fixed Left-Corner All Apps button
+        val allAppsBtn = buildNavButton(
+            action = NavAction.ALL_APPS,
+            iconColor = resolveActionColor(NavAction.ALL_APPS, settings.coloredIcons, monochromeIconColor),
+            accentColor = actionAccentColor(NavAction.ALL_APPS),
+            iconSizePx = iconPx,
+            useShadow = useContrastShadow,
+            allowDrag = allowDrag,
+            haptic = settings.hapticEnabled
+        )
+
+        // 2. Navigation cluster (3 or 4 nav keys)
+        val navCluster = LinearLayout(this).apply {
+            orientation = if (isVertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        val primaryActions = settings.orderedPrimaryActions()
+        primaryActions.forEachIndexed { index, action ->
+            val btn = buildNavButton(
+                action = action,
+                iconColor = resolveActionColor(action, settings.coloredIcons, monochromeIconColor),
+                accentColor = actionAccentColor(action),
+                iconSizePx = iconPx,
+                useShadow = useContrastShadow,
+                allowDrag = allowDrag,
+                haptic = settings.hapticEnabled
+            )
+            val lp = LinearLayout.LayoutParams(
+                if (isVertical) breadthPx else keySizePx,
+                if (isVertical) keySizePx else breadthPx
+            ).apply {
+                if (index > 0) {
+                    if (isVertical) topMargin = spacingPx / 2 else marginStart = spacingPx / 2
+                }
+            }
+            navCluster.addView(btn, lp)
+        }
+
+        // 3. Quick Apps strip (Pinned favorites OR Recent apps)
+        val quickAppsStrip = buildQuickAppsStrip(
+            packages = displayQuickPackages,
+            isVertical = isVertical,
+            breadthPx = breadthPx,
+            iconDp = (settings.iconSizeDp + 7).coerceIn(24, 34),
+            isLight = isLight && !isTransparent,
+            haptic = settings.hapticEnabled,
+            allowDrag = allowDrag
+        )
+
+        // 3b. 1-Tap Split-Screen App Pair compact shortcut
+        val splitPairShortcut = if (
+            settings.splitPairEnabled &&
+            settings.splitPairShortcutPosition != NavSplitPairShortcutPosition.LONG_PRESS_ONLY
+        ) {
+            buildSplitPairShortcutView(
+                pair = displaySplitPair,
+                isVertical = isVertical,
+                breadthPx = breadthPx,
+                iconDp = (settings.iconSizeDp - 1).coerceIn(16, 23),
+                isLight = isLight && !isTransparent,
+                haptic = settings.hapticEnabled,
+                allowDrag = allowDrag
+            )
+        } else null
+
+        // 4. Right-corner Clock widget (Large iconless neutral text auto-cycling Time -> Date -> Weather)
+        val clockWidget = if (settings.showClock) {
+            buildClockWidget(
+                isVertical = isVertical,
+                flipIntervalMs = settings.clockFlipMillis(),
+                textColor = monochromeIconColor,
+                haptic = settings.hapticEnabled,
+                allowDrag = allowDrag
+            )
+        } else null
+
+        // 5. Optional Collapse button
+        val collapseView = if (settings.showCollapseButton) {
+            buildCollapseButton(
+                iconColor = secondaryIconColor,
+                useShadow = useContrastShadow,
+                allowDrag = allowDrag,
+                haptic = settings.hapticEnabled
+            )
+        } else null
+
+        fun addDivider(target: LinearLayout) {
+            val div = View(this).apply { setBackgroundColor(dividerColor) }
+            val lp = if (isVertical) {
+                LinearLayout.LayoutParams(dp(20), dp(1)).apply {
+                    topMargin = dp(5)
+                    bottomMargin = dp(5)
+                }
+            } else {
+                LinearLayout.LayoutParams(dp(1), dp(20)).apply {
+                    marginStart = dp(6)
+                    marginEnd = dp(6)
+                    bottomMargin = dp(5)
+                }
+            }
+            target.addView(div, lp)
+        }
+
+        fun addFixedButton(target: LinearLayout, view: View) {
+            target.addView(
+                view,
+                LinearLayout.LayoutParams(
+                    if (isVertical) breadthPx else keySizePx,
+                    if (isVertical) keySizePx else breadthPx
+                )
+            )
+        }
+
+        fun addSpacer(target: LinearLayout) {
+            target.addView(
+                View(this),
+                if (isVertical) LinearLayout.LayoutParams(1, 0, 1f)
+                else LinearLayout.LayoutParams(0, 1, 1f)
+            )
+        }
+
+        if (isFullStrip) {
+            if (settings.showAllAppsButton) {
+                addFixedButton(container, allAppsBtn)
+                addDivider(container)
+            }
+
+            when (settings.barAlignment) {
+                NavBarAlignment.LEFT_CORNER -> {
+                    container.addView(navCluster)
+                    if (splitPairShortcut != null &&
+                        settings.splitPairShortcutPosition == NavSplitPairShortcutPosition.NEAR_NAV_KEYS
+                    ) {
+                        addDivider(container)
+                        container.addView(splitPairShortcut)
+                    }
+                    addSpacer(container)
+                    if (splitPairShortcut != null &&
+                        settings.splitPairShortcutPosition == NavSplitPairShortcutPosition.NEAR_QUICK_APPS
+                    ) {
+                        container.addView(splitPairShortcut)
+                        if (quickAppsStrip != null) addDivider(container)
+                    }
+                    if (quickAppsStrip != null) {
+                        container.addView(quickAppsStrip)
+                    }
+                }
+                NavBarAlignment.CENTER -> {
+                    addSpacer(container)
+                    container.addView(navCluster)
+                    if (splitPairShortcut != null &&
+                        settings.splitPairShortcutPosition == NavSplitPairShortcutPosition.NEAR_NAV_KEYS
+                    ) {
+                        addDivider(container)
+                        container.addView(splitPairShortcut)
+                    }
+                    if (splitPairShortcut != null &&
+                        settings.splitPairShortcutPosition == NavSplitPairShortcutPosition.NEAR_QUICK_APPS
+                    ) {
+                        addDivider(container)
+                        container.addView(splitPairShortcut)
+                    }
+                    if (quickAppsStrip != null) {
+                        addDivider(container)
+                        container.addView(quickAppsStrip)
+                    }
+                    addSpacer(container)
+                }
+                NavBarAlignment.RIGHT_CORNER -> {
+                    if (quickAppsStrip != null) {
+                        container.addView(quickAppsStrip)
+                    }
+                    if (splitPairShortcut != null &&
+                        settings.splitPairShortcutPosition == NavSplitPairShortcutPosition.NEAR_QUICK_APPS
+                    ) {
+                        if (quickAppsStrip != null) addDivider(container)
+                        container.addView(splitPairShortcut)
+                    }
+                    addSpacer(container)
+                    if (splitPairShortcut != null &&
+                        settings.splitPairShortcutPosition == NavSplitPairShortcutPosition.NEAR_NAV_KEYS
+                    ) {
+                        container.addView(splitPairShortcut)
+                        addDivider(container)
+                    }
+                    container.addView(navCluster)
+                }
+            }
+
+            if (clockWidget != null) {
+                addDivider(container)
+                container.addView(clockWidget)
+            }
+
+            if (collapseView != null) {
+                val lp = LinearLayout.LayoutParams(dp(30), dp(30)).apply {
+                    if (isVertical) topMargin = dp(4) else marginStart = dp(4)
+                }
+                container.addView(collapseView, lp)
+            }
+        } else {
+            if (settings.showAllAppsButton) {
+                addFixedButton(container, allAppsBtn)
+                addDivider(container)
+            }
+            if (settings.barAlignment == NavBarAlignment.RIGHT_CORNER && quickAppsStrip != null) {
+                container.addView(quickAppsStrip)
+                if (splitPairShortcut != null) {
+                    addDivider(container)
+                    container.addView(splitPairShortcut)
+                }
+                addDivider(container)
+                container.addView(navCluster)
+            } else {
+                container.addView(navCluster)
+                if (splitPairShortcut != null) {
+                    addDivider(container)
+                    container.addView(splitPairShortcut)
+                }
+                if (quickAppsStrip != null) {
+                    addDivider(container)
+                    container.addView(quickAppsStrip)
+                }
+            }
+            if (clockWidget != null) {
+                addDivider(container)
+                container.addView(clockWidget)
+            }
+            if (collapseView != null) {
+                val lp = LinearLayout.LayoutParams(dp(30), dp(30)).apply {
+                    if (isVertical) topMargin = dp(4) else marginStart = dp(4)
+                }
+                container.addView(collapseView, lp)
+            }
+        }
+
+        return if (isVertical) {
+            if (isFullStrip) container else ScrollView(this).apply {
+                isVerticalScrollBarEnabled = false
+                addView(container)
+            }
+        } else {
+            if (isFullStrip) container else HorizontalScrollView(this).apply {
+                isHorizontalScrollBarEnabled = false
+                addView(container)
+            }
+        }
+    }
+
+    private fun buildSplitPairShortcutView(
+        pair: Pair<String?, String?>,
+        isVertical: Boolean,
+        breadthPx: Int,
+        iconDp: Int,
+        isLight: Boolean,
+        haptic: Boolean,
+        allowDrag: Boolean
+    ): View? {
+        val pkgA = pair.first ?: return null
+        val pkgB = pair.second ?: return null
+        val iconA = runCatching { packageManager.getApplicationIcon(pkgA) }.getOrNull() ?: return null
+        val iconB = runCatching { packageManager.getApplicationIcon(pkgB) }.getOrNull() ?: return null
+
+        val accentViolet = Color.parseColor("#C084FC")
+        val normalFill = if (isLight) Color.argb(44, 124, 58, 237) else Color.argb(85, 17, 24, 39)
+        val normalStroke = withAlpha(accentViolet, 175)
+        val normalBg = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(999).toFloat()
+            setColor(normalFill)
+            setStroke(dp(1), normalStroke)
+        }
+
+        val pill = LinearLayout(this).apply {
+            orientation = if (isVertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = normalBg
+            contentDescription = getString(R.string.nav_split_pair)
+            setPadding(dp(6), dp(3), dp(6), dp(3))
+        }
+        val iconPx = dp(iconDp)
+
+        val ivA = buildCircularAppIconView(iconA, iconPx, isLight)
+        val ivB = buildCircularAppIconView(iconB, iconPx, isLight)
+        val sep = View(this).apply {
+            setBackgroundColor(withAlpha(accentViolet, 200))
+        }
+
+        pill.addView(ivA, LinearLayout.LayoutParams(iconPx, iconPx))
+        pill.addView(
+            sep,
+            if (isVertical) LinearLayout.LayoutParams(dp(14), dp(1)).apply {
+                topMargin = dp(2); bottomMargin = dp(2)
+            } else LinearLayout.LayoutParams(dp(1), dp(14)).apply {
+                marginStart = dp(4); marginEnd = dp(4)
+            }
+        )
+        pill.addView(ivB, LinearLayout.LayoutParams(iconPx, iconPx))
+
+        pill.layoutParams = LinearLayout.LayoutParams(
+            if (isVertical) breadthPx else LinearLayout.LayoutParams.WRAP_CONTENT,
+            if (isVertical) LinearLayout.LayoutParams.WRAP_CONTENT else breadthPx
+        )
+
+        attachInteractiveTouch(
+            targetView = pill,
+            pressBg = normalBg,
+            highlightFillColor = withAlpha(accentViolet, 125),
+            highlightStrokeColor = withAlpha(accentViolet, 245),
+            restoreFillColor = normalFill,
+            restoreStrokeColor = normalStroke,
+            allowDrag = allowDrag,
+            haptic = haptic,
+            onClick = { launchSplitPair() },
+            onLongClick = { openHostSettingsApp() },
+            onSwipeOutward = { tuckToSlimHandle() }
+        )
+        return pill
+    }
+
+    private fun buildClockWidget(
+        isVertical: Boolean,
+        flipIntervalMs: Long,
+        textColor: Int,
+        haptic: Boolean,
+        allowDrag: Boolean
+    ): View {
+        val accent = Color.parseColor("#94A3B8")
+        val pressBg = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(12).toFloat()
+            setColor(Color.TRANSPARENT)
+        }
+        val wrapper = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = if (isVertical) Gravity.CENTER_HORIZONTAL else Gravity.END
+            background = pressBg
+            setPadding(dp(6), 0, dp(6), 0)
+            contentDescription = getString(R.string.nav_clock)
+        }
+
+        // Tier 1: Auto-fitting movie-subtitle white bold uppercase Road/Locality or Holiday emblem row
+        val tierTopRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            visibility = View.GONE
+        }
+        val leftEmblem = FestiveEmblemView(this)
+        val tierText = SubtitleTextView(this).apply {
+            setTextColor(Color.WHITE)
+            setOutlineWidthDp(2.2f)
+            typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
+            includeFontPadding = true
+            maxLines = 1
+            gravity = Gravity.CENTER
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isVertical) 9f else 11.5f)
+        }
+        val rightEmblem = FestiveEmblemView(this)
+
+        val emblemSizePx = dp(14)
+        tierTopRow.addView(
+            leftEmblem,
+            LinearLayout.LayoutParams(emblemSizePx, emblemSizePx).apply {
+                marginEnd = dp(4)
+            }
+        )
+        tierTopRow.addView(
+            tierText,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        )
+        tierTopRow.addView(
+            rightEmblem,
+            LinearLayout.LayoutParams(emblemSizePx, emblemSizePx).apply {
+                marginStart = dp(4)
+            }
+        )
+
+        // Tier 2: Extra-bold digital blinking clock + equal-size Amber/Sat/Sun Weekday & Date
+        val bottomRow = LinearLayout(this).apply {
+            orientation = if (isVertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        val timeText = SubtitleTextView(this).apply {
+            setTextColor(textColor)
+            setOutlineWidthDp(2.6f)
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            fontFeatureSettings = "tnum"
+            includeFontPadding = false
+            maxLines = 1
+            gravity = Gravity.CENTER
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isVertical) 14f else 22f)
+        }
+        val dateText = SubtitleTextView(this).apply {
+            setOutlineWidthDp(2.6f)
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            fontFeatureSettings = "tnum"
+            includeFontPadding = false
+            maxLines = 1
+            gravity = Gravity.CENTER
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isVertical) 12f else 22f)
+        }
+
+        bottomRow.addView(
+            timeText,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        )
+        bottomRow.addView(
+            dateText,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                if (isVertical) topMargin = dp(2) else marginStart = dp(8)
+            }
+        )
+
+        if (!isVertical) {
+            wrapper.addView(
+                tierTopRow,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    bottomMargin = dp(4)
+                }
+            )
+            wrapper.addView(
+                bottomRow,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    dp(30)
+                )
+            )
+        } else {
+            wrapper.addView(
+                bottomRow,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+            )
+        }
+
+        activeClockTimeView = timeText
+        activeClockDateView = dateText
+        activeClockBottomRow = bottomRow
+        activeTierTopRow = tierTopRow
+        activeLeftEmblemView = leftEmblem
+        activeRightEmblemView = rightEmblem
+        activeTierTextView = tierText
+
+        refreshActiveClockBlock(animateTopSwap = false)
+
+        stopClockTimers()
+        val colonTask = object : Runnable {
+            override fun run() {
+                if (activeClockTimeView == null) return
+                colonVisible = !colonVisible
+                updateClockTimeColonOnly()
+                mainHandler.postDelayed(this, 650L)
+            }
+        }
+        activeColonBlinkRunnable = colonTask
+        mainHandler.postDelayed(colonTask, 650L)
+
+        val flipTask = object : Runnable {
+            override fun run() {
+                if (activeTierTopRow == null) return
+                val nowMs = System.currentTimeMillis()
+                val holiday = HolidayCalendarPolicy.todayHoliday(nowMs)
+                if (currentSettings.topBannerMode == TopBannerMode.SMART_AUTO &&
+                    !currentRoadLabel.isNullOrBlank() &&
+                    holiday != null &&
+                    nowMs >= roadFreshUntilMs
+                ) {
+                    preferHolidayPhase = !preferHolidayPhase
+                    refreshActiveClockBlock(animateTopSwap = true)
+                }
+                mainHandler.postDelayed(this, flipIntervalMs)
+            }
+        }
+        activeClockFlipRunnable = flipTask
+        mainHandler.postDelayed(flipTask, flipIntervalMs)
+
+        attachInteractiveTouch(
+            targetView = wrapper,
+            pressBg = pressBg,
+            highlightFillColor = withAlpha(accent, 75),
+            highlightStrokeColor = withAlpha(accent, 180),
+            allowDrag = allowDrag,
+            haptic = haptic,
+            onClick = {
+                scheduleAutoPeekIfNeeded()
+                openHostSettingsApp()
+            },
+            onLongClick = { speakCurrentTimeNow() },
+            onSwipeOutward = { tuckToSlimHandle() }
+        )
+        return wrapper
+    }
+
+    private fun refreshActiveClockBlock(animateTopSwap: Boolean) {
+        val timeView = activeClockTimeView ?: return
+        val dateView = activeClockDateView ?: return
+        val nowMs = System.currentTimeMillis()
+        val isEnglish = Locale.getDefault().language == "en"
+
+        updateClockTimeColonOnly(nowMs)
+        dateView.text = ClockCyclePolicy.formatWeekdayDate(nowMs, isEnglish)
+        val dayCategory = ClockCyclePolicy.weekdayColorCategory(nowMs)
+        dateView.setTextColor(ClockCyclePolicy.weekdayColorHex(dayCategory))
+
+        val tierTop = activeTierTopRow ?: return
+        val tierText = activeTierTextView ?: return
+        val leftEmblem = activeLeftEmblemView ?: return
+        val rightEmblem = activeRightEmblemView ?: return
+        val bottomRow = activeClockBottomRow ?: return
+
+        if (currentSettings.isVerticalBar()) {
+            tierTop.visibility = View.GONE
+            return
+        }
+
+        val holiday = HolidayCalendarPolicy.todayHoliday(nowMs)
+        val state = ClockCyclePolicy.resolveTopBanner(
+            mode = currentSettings.topBannerMode,
+            roadName = currentRoadLabel,
+            holiday = holiday,
+            preferHolidayPhase = preferHolidayPhase,
+            roadRecentlyChanged = nowMs < roadFreshUntilMs,
+            isEnglish = isEnglish
+        )
+
+        if (state.type == TopBannerSlotType.NONE) {
+            tierTop.visibility = View.GONE
+            return
+        }
+
+        val applyTop = {
+            tierTop.visibility = View.VISIBLE
+            tierText.text = state.text
+
+            if (state.showGpsDot) {
+                leftEmblem.visibility = View.VISIBLE
+                leftEmblem.showGpsDot = true
+                leftEmblem.emblem = HolidayEmblem.NONE
+                (leftEmblem.layoutParams as? LinearLayout.LayoutParams)?.apply {
+                    width = dp(8)
+                    height = dp(8)
+                    marginEnd = dp(4)
+                }
+            } else if (state.leftEmblem != HolidayEmblem.NONE) {
+                leftEmblem.visibility = View.VISIBLE
+                leftEmblem.showGpsDot = false
+                leftEmblem.emblem = state.leftEmblem
+                (leftEmblem.layoutParams as? LinearLayout.LayoutParams)?.apply {
+                    width = dp(14)
+                    height = dp(14)
+                    marginEnd = dp(4)
+                }
+            } else {
+                leftEmblem.visibility = View.GONE
+            }
+
+            if (state.rightEmblem != HolidayEmblem.NONE) {
+                rightEmblem.visibility = View.VISIBLE
+                rightEmblem.showGpsDot = false
+                rightEmblem.emblem = state.rightEmblem
+                (rightEmblem.layoutParams as? LinearLayout.LayoutParams)?.apply {
+                    width = dp(14)
+                    height = dp(14)
+                    marginStart = dp(4)
+                }
+            } else {
+                rightEmblem.visibility = View.GONE
+            }
+
+            bottomRow.post { autoFitTopBannerWidth() }
+        }
+
+        if (animateTopSwap && tierTop.visibility == View.VISIBLE) {
+            tierTop.animate().alpha(0f).setDuration(160L).withEndAction {
+                applyTop()
+                tierTop.animate().alpha(1f).setDuration(200L).start()
+            }.start()
+        } else {
+            tierTop.alpha = 1f
+            applyTop()
+        }
+    }
+
+    private fun autoFitTopBannerWidth() {
+        val bottomRow = activeClockBottomRow ?: return
+        val tierTop = activeTierTopRow ?: return
+        val tierText = activeTierTextView ?: return
+        val leftEmblem = activeLeftEmblemView ?: return
+        val rightEmblem = activeRightEmblemView ?: return
+        if (tierTop.visibility != View.VISIBLE) return
+
+        val targetWidth = bottomRow.width
+        if (targetWidth <= 0) return
+
+        (tierTop.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
+            if (lp.width != targetWidth) {
+                lp.width = targetWidth
+                tierTop.layoutParams = lp
+            }
+        }
+
+        var reservedPx = 0
+        if (leftEmblem.visibility == View.VISIBLE) {
+            reservedPx += (leftEmblem.layoutParams?.width ?: dp(14)) + dp(5)
+        }
+        if (rightEmblem.visibility == View.VISIBLE) {
+            reservedPx += (rightEmblem.layoutParams?.width ?: dp(14)) + dp(5)
+        }
+        val availableTextPx = (targetWidth - reservedPx).coerceAtLeast(dp(60))
+
+        tierText.textScaleX = 1f
+        var sizeSp = 11.5f
+        tierText.setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
+        var measured = tierText.paint.measureText(tierText.text.toString())
+        while (measured > availableTextPx && sizeSp > 8.5f) {
+            sizeSp -= 0.5f
+            tierText.setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
+            measured = tierText.paint.measureText(tierText.text.toString())
+        }
+        if (measured > availableTextPx && measured > 0f) {
+            tierText.textScaleX = (availableTextPx / measured).coerceIn(0.70f, 1f)
+        }
+    }
+
+    private fun updateClockTimeColonOnly(nowMs: Long = System.currentTimeMillis()) {
+        val timeView = activeClockTimeView ?: return
+        val formatted = ClockCyclePolicy.formatDigitalTime(nowMs)
+        val colonIdx = formatted.indexOf(':')
+        if (colonIdx < 0 || colonVisible) {
+            timeView.text = formatted
+        } else {
+            val span = SpannableString(formatted)
+            span.setSpan(
+                ForegroundColorSpan(Color.TRANSPARENT),
+                colonIdx,
+                colonIdx + 1,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+            timeView.text = span
+        }
+    }
+
+    private fun buildCircularAppIconView(
+        drawable: Drawable,
+        sizePx: Int,
+        isLight: Boolean
+    ): FrameLayout {
+        val ringColor = if (isLight) Color.argb(46, 17, 24, 39) else Color.argb(72, 255, 255, 255)
+        val frame = FrameLayout(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.argb(40, 15, 23, 42))
+                setStroke(dp(1), ringColor)
+            }
+        }
+        val innerPad = dp(1)
+        val iv = ImageView(this).apply {
+            setImageDrawable(drawable)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            clipToOutline = true
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    outline.setOval(0, 0, view.width, view.height)
+                }
+            }
+        }
+        val innerSize = (sizePx - innerPad * 2).coerceAtLeast(dp(12))
+        frame.addView(iv, FrameLayout.LayoutParams(innerSize, innerSize, Gravity.CENTER))
+        return frame
+    }
+
+    private fun buildQuickAppsStrip(
+        packages: List<String>,
+        isVertical: Boolean,
+        breadthPx: Int,
+        iconDp: Int,
+        isLight: Boolean,
+        haptic: Boolean,
+        allowDrag: Boolean
+    ): LinearLayout? {
+        if (packages.isEmpty()) return null
+        val strip = LinearLayout(this).apply {
+            orientation = if (isVertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        val tileSize = dp((iconDp + 8).coerceAtLeast(34))
+        val iconPx = dp(iconDp)
+        val appAccent = Color.parseColor("#38BDF8")
+
+        packages.forEachIndexed { idx, pkg ->
+            val drawable: Drawable? = runCatching { packageManager.getApplicationIcon(pkg) }.getOrNull()
+            if (drawable == null) return@forEachIndexed
+            val label = runCatching {
+                val appInfo = packageManager.getApplicationInfo(pkg, 0)
+                packageManager.getApplicationLabel(appInfo).toString()
+            }.getOrDefault(pkg)
+
+            val holder = FrameLayout(this).apply {
+                contentDescription = label
+            }
+            val pressBg = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.TRANSPARENT)
+            }
+            holder.background = pressBg
+
+            val circularIcon = buildCircularAppIconView(drawable, iconPx, isLight)
+            holder.addView(
+                circularIcon,
+                FrameLayout.LayoutParams(iconPx, iconPx, Gravity.CENTER)
+            )
+            attachInteractiveTouch(
+                targetView = holder,
+                pressBg = pressBg,
+                highlightFillColor = withAlpha(appAccent, 78),
+                highlightStrokeColor = withAlpha(appAccent, 195),
+                allowDrag = allowDrag,
+                haptic = haptic,
+                onClick = { launchQuickApp(pkg) },
+                onLongClick = { openHostSettingsApp() },
+                onSwipeOutward = { tuckToSlimHandle() }
+            )
+
+            val lp = LinearLayout.LayoutParams(
+                if (isVertical) breadthPx else tileSize,
+                if (isVertical) tileSize else breadthPx
+            ).apply {
+                if (idx > 0) {
+                    if (isVertical) topMargin = dp(4) else marginStart = dp(4)
+                }
+            }
+            strip.addView(holder, lp)
+        }
+        return if (strip.childCount > 0) strip else null
+    }
+
+    private fun buildCollapseButton(
+        iconColor: Int,
+        useShadow: Boolean,
+        allowDrag: Boolean,
+        haptic: Boolean
+    ): View {
+        val pressBg = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(Color.TRANSPARENT)
+        }
+        val collapseBtn = FrameLayout(this).apply {
+            contentDescription = getString(R.string.cd_collapse_bar)
+            background = pressBg
+        }
+        val collapseGlyph = NavGlyphView(this).apply {
+            glyph = NavGlyphView.Glyph.COLLAPSE
+            this.iconColor = iconColor
+            this.enableDropShadow = useShadow
+            glyphSizePx = dp(16).toFloat()
+        }
+        collapseBtn.addView(
+            collapseGlyph,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+        val accent = Color.parseColor("#94A3B8")
+        attachInteractiveTouch(
+            targetView = collapseBtn,
+            pressBg = pressBg,
+            highlightFillColor = withAlpha(accent, 78),
+            highlightStrokeColor = withAlpha(accent, 170),
+            allowDrag = allowDrag,
+            haptic = haptic,
+            onClick = {
+                if (currentSettings.dockEdge == NavDockEdge.FLOATING) {
+                    serviceScope.launch { prefsStore.update { it.copy(isCollapsed = true) } }
+                } else {
+                    tuckToSlimHandle()
+                }
+            },
+            onLongClick = { openHostSettingsApp() },
+            onSwipeOutward = { tuckToSlimHandle() }
+        )
+        return collapseBtn
+    }
+
+    private fun buildNavButton(
+        action: NavAction,
+        iconColor: Int,
+        accentColor: Int,
+        iconSizePx: Float,
+        useShadow: Boolean,
+        allowDrag: Boolean,
+        haptic: Boolean
+    ): View {
+        val holder = FrameLayout(this).apply {
+            contentDescription = when (action) {
+                NavAction.ALL_APPS -> getString(R.string.nav_all_apps)
+                NavAction.BACK -> getString(R.string.nav_back)
+                NavAction.HOME -> getString(R.string.nav_home)
+                NavAction.SPLIT_SCREEN -> getString(R.string.nav_split_screen)
+                NavAction.RECENTS -> getString(R.string.nav_recents)
+            }
+        }
+        val pressBg = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(14).toFloat()
+            setColor(Color.TRANSPARENT)
+        }
+        holder.background = pressBg
+
+        val glyphView = NavGlyphView(this).apply {
+            glyph = NavGlyphView.glyphFor(action)
+            this.iconColor = iconColor
+            this.enableDropShadow = useShadow
+            this.glyphSizePx = iconSizePx
+        }
+        holder.addView(
+            glyphView,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+
+        attachInteractiveTouch(
+            targetView = holder,
+            pressBg = pressBg,
+            highlightFillColor = withAlpha(accentColor, 95),
+            highlightStrokeColor = withAlpha(accentColor, 220),
+            allowDrag = allowDrag,
+            haptic = haptic,
+            onClick = { executeNavAction(action) },
+            onLongClick = {
+                when (action) {
+                    NavAction.ALL_APPS -> openHostSettingsApp()
+                    NavAction.BACK -> temporarilyHideBar()
+                    NavAction.HOME -> executeHomeLongPress()
+                    NavAction.SPLIT_SCREEN -> if (currentSettings.splitPairEnabled) launchSplitPair() else executeNavAction(NavAction.RECENTS)
+                    NavAction.RECENTS -> executeNavAction(NavAction.SPLIT_SCREEN)
+                }
+            },
+            onSwipeOutward = { tuckToSlimHandle() }
+        )
+        return holder
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun attachInteractiveTouch(
+        targetView: View,
+        pressBg: GradientDrawable? = null,
+        highlightFillColor: Int = Color.TRANSPARENT,
+        highlightStrokeColor: Int = Color.TRANSPARENT,
+        restoreFillColor: Int = Color.TRANSPARENT,
+        restoreStrokeColor: Int = Color.TRANSPARENT,
+        allowDrag: Boolean,
+        haptic: Boolean,
+        onClick: () -> Unit,
+        onLongClick: () -> Unit,
+        onSwipeInward: (() -> Unit)? = null,
+        onSwipeOutward: (() -> Unit)? = null
+    ) {
+        val touchSlop = ViewConfiguration.get(this).scaledTouchSlop
+        val swipeThreshold = dp(24).toFloat()
+        val longPressTimeout = ViewConfiguration.getLongPressTimeout().toLong().coerceAtLeast(480L)
+
+        var downRawX = 0f
+        var downRawY = 0f
+        var startWinX = 0
+        var startWinY = 0
+        var dragging = false
+        var swiped = false
+        var longPressed = false
+
+        val clearHighlight = Runnable {
+            pressBg?.setColor(restoreFillColor)
+            if (restoreStrokeColor != Color.TRANSPARENT) {
+                pressBg?.setStroke(dp(1), restoreStrokeColor)
+            } else {
+                pressBg?.setStroke(0, Color.TRANSPARENT)
+            }
+        }
+
+        val longPressRunnable = Runnable {
+            if (!dragging && !swiped) {
+                longPressed = true
+                if (haptic) targetView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                onLongClick()
+            }
+        }
+
+        targetView.setOnTouchListener { v, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    mainHandler.removeCallbacks(autoPeekRunnable)
+                    v.removeCallbacks(clearHighlight)
+                    downRawX = event.rawX
+                    downRawY = event.rawY
+                    startWinX = layoutParams?.x ?: currentSettings.floatingX
+                    startWinY = layoutParams?.y ?: currentSettings.floatingY
+                    dragging = false
+                    swiped = false
+                    longPressed = false
+                    v.animate()
+                        .scaleX(0.84f)
+                        .scaleY(0.84f)
+                        .setInterpolator(null)
+                        .setDuration(65)
+                        .start()
+                    pressBg?.setColor(highlightFillColor)
+                    if (highlightStrokeColor != Color.TRANSPARENT) {
+                        pressBg?.setStroke(dp(1), highlightStrokeColor)
+                    }
+                    mainHandler.postDelayed(longPressRunnable, longPressTimeout)
+                    true
+                }
+
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - downRawX
+                    val dy = event.rawY - downRawY
+                    if (!dragging && !swiped && (abs(dx) > touchSlop || abs(dy) > touchSlop)) {
+                        mainHandler.removeCallbacks(longPressRunnable)
+                        if (allowDrag) {
+                            dragging = true
+                            v.animate().scaleX(1f).scaleY(1f).setDuration(70).start()
+                            clearHighlight.run()
+                        } else if (isInwardSwipe(dx, dy, swipeThreshold) && onSwipeInward != null) {
+                            swiped = true
+                            if (haptic) v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            onSwipeInward.invoke()
+                        } else if (isOutwardSwipe(dx, dy, swipeThreshold) && onSwipeOutward != null) {
+                            swiped = true
+                            if (haptic) v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            onSwipeOutward.invoke()
+                        }
+                    }
+                    if (dragging && allowDrag) {
+                        val lp = layoutParams
+                        val root = overlayView
+                        if (lp != null && root != null) {
+                            lp.x = (startWinX + dx.roundToInt()).coerceAtLeast(0)
+                            lp.y = (startWinY + dy.roundToInt()).coerceAtLeast(0)
+                            runCatching { windowManager.updateViewLayout(root, lp) }
+                        }
+                    }
+                    true
+                }
+
+                MotionEvent.ACTION_UP -> {
+                    mainHandler.removeCallbacks(longPressRunnable)
+                    v.animate()
+                        .scaleX(1f)
+                        .scaleY(1f)
+                        .setInterpolator(bounceInterpolator)
+                        .setDuration(180)
+                        .start()
+                    v.postDelayed(clearHighlight, 150L)
+                    if (dragging && allowDrag) {
+                        val finalX = layoutParams?.x ?: currentSettings.floatingX
+                        val finalY = layoutParams?.y ?: currentSettings.floatingY
+                        serviceScope.launch {
+                            prefsStore.update { it.copy(floatingX = finalX, floatingY = finalY) }
+                        }
+                    } else if (!longPressed && !swiped) {
+                        if (haptic) v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        onClick()
+                    }
+                    true
+                }
+
+                MotionEvent.ACTION_CANCEL -> {
+                    mainHandler.removeCallbacks(longPressRunnable)
+                    v.animate().scaleX(1f).scaleY(1f).setDuration(90).start()
+                    clearHighlight.run()
+                    scheduleAutoPeekIfNeeded()
+                    true
+                }
+
+                else -> false
+            }
+        }
+    }
+
+    private fun actionAccentColor(action: NavAction): Int = when (action) {
+        NavAction.ALL_APPS -> Color.parseColor("#38BDF8")
+        NavAction.BACK -> Color.parseColor("#FBBF24")
+        NavAction.HOME -> Color.parseColor("#34D399")
+        NavAction.SPLIT_SCREEN -> Color.parseColor("#C084FC")
+        NavAction.RECENTS -> Color.parseColor("#60A5FA")
+    }
+
+    private fun resolveActionColor(
+        action: NavAction,
+        colored: Boolean,
+        fallbackColor: Int
+    ): Int = if (colored) actionAccentColor(action) else fallbackColor
+
+    private fun withAlpha(color: Int, alpha: Int): Int =
+        Color.argb(alpha.coerceIn(0, 255), Color.red(color), Color.green(color), Color.blue(color))
+
+    private fun isInwardSwipe(dx: Float, dy: Float, threshold: Float): Boolean =
+        when (currentSettings.dockEdge) {
+            NavDockEdge.BOTTOM -> dy < -threshold
+            NavDockEdge.LEFT -> dx > threshold
+            NavDockEdge.RIGHT -> dx < -threshold
+            NavDockEdge.FLOATING -> false
+        }
+
+    private fun isOutwardSwipe(dx: Float, dy: Float, threshold: Float): Boolean =
+        when (currentSettings.dockEdge) {
+            NavDockEdge.BOTTOM -> dy > threshold
+            NavDockEdge.LEFT -> dx < -threshold
+            NavDockEdge.RIGHT -> dx > threshold
+            NavDockEdge.FLOATING -> false
+        }
+
+    private fun temporarilyHideBar() {
+        tempHidden = true
+        removeOverlay()
+        Toast.makeText(this, getString(R.string.toast_temp_hidden), Toast.LENGTH_SHORT).show()
+        mainHandler.removeCallbacks(restoreBarRunnable)
+        mainHandler.postDelayed(restoreBarRunnable, 5_000L)
+    }
+
+    private fun openHostSettingsApp() {
+        runCatching {
+            val intent = Intent(this, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            }
+            startActivity(intent)
+        }
+    }
+
+    private fun registerTimeTickReceiver() {
+        if (timeTickRegistered) return
+        runCatching {
+            val filter = IntentFilter(Intent.ACTION_TIME_TICK)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(timeTickReceiver, filter, RECEIVER_NOT_EXPORTED)
+            } else {
+                registerReceiver(timeTickReceiver, filter)
+            }
+            timeTickRegistered = true
+        }
+    }
+
+    private fun unregisterTimeTickReceiver() {
+        if (!timeTickRegistered) return
+        runCatching { unregisterReceiver(timeTickReceiver) }
+        timeTickRegistered = false
+    }
+
+    private fun onMinuteTick() {
+        refreshActiveClockBlock(animateTopSwap = false)
+        val nowMs = System.currentTimeMillis()
+        if (currentSettings.halfHourVoiceChime) {
+            val (minute, slotKey) = SpeechTimePolicy.currentSlotKey(nowMs)
+            if (SpeechTimePolicy.shouldSpeakHalfHour(minute, slotKey, lastSpokenHalfHourSlot)) {
+                lastSpokenHalfHourSlot = slotKey
+                speakCurrentTimeNow()
+            }
+        }
+        if (currentSettings.topBannerMode == TopBannerMode.SMART_AUTO ||
+            currentSettings.topBannerMode == TopBannerMode.ROAD_ONLY
+        ) {
+            refreshRoadAsync(force = false)
+        }
+    }
+
+    fun speakCurrentTimeNow(): Boolean {
+        val now = Calendar.getInstance()
+        val hour = now.get(Calendar.HOUR_OF_DAY)
+        val minute = now.get(Calendar.MINUTE)
+        val isEnglish = Locale.getDefault().language == "en"
+        val text = SpeechTimePolicy.formatSpokenTime(
+            hour24 = hour,
+            minute = minute,
+            isEnglish = isEnglish
+        )
+        speakTextWithDucking(text)
+        return true
+    }
+
+    private fun speakTextWithDucking(text: String) {
+        val engine = tts
+        if (engine != null && ttsReady) {
+            requestDuckingFocus()
+            val params = Bundle().apply {
+                putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_MUSIC)
+            }
+            engine.speak(text, TextToSpeech.QUEUE_FLUSH, params, "nav_time_chime")
+            return
+        }
+        pendingSpeechText = text
+        if (tts == null) {
+            tts = TextToSpeech(applicationContext) { status ->
+                if (status == TextToSpeech.SUCCESS) {
+                    val targetLocale = if (Locale.getDefault().language == "en") {
+                        Locale.US
+                    } else {
+                        Locale("vi", "VN")
+                    }
+                    val res = tts?.setLanguage(targetLocale)
+                    if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
+                        tts?.language = Locale.getDefault()
+                    }
+                    tts?.setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                            .build()
+                    )
+                    tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                        override fun onStart(utteranceId: String?) = Unit
+                        override fun onDone(utteranceId: String?) = abandonDuckingFocus()
+                        @Deprecated("Deprecated in Java")
+                        override fun onError(utteranceId: String?) = abandonDuckingFocus()
+                        override fun onError(utteranceId: String?, errorCode: Int) = abandonDuckingFocus()
+                    })
+                    ttsReady = true
+                    val queued = pendingSpeechText
+                    pendingSpeechText = null
+                    if (!queued.isNullOrBlank()) {
+                        mainHandler.post { speakTextWithDucking(queued) }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun requestDuckingFocus() {
+        val audio = getSystemService(AUDIO_SERVICE) as? AudioManager ?: return
+        val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+            )
+            .build()
+        activeFocusRequest = req
+        runCatching { audio.requestAudioFocus(req) }
+    }
+
+    private fun abandonDuckingFocus() {
+        val audio = getSystemService(AUDIO_SERVICE) as? AudioManager ?: return
+        val req = activeFocusRequest ?: return
+        activeFocusRequest = null
+        runCatching { audio.abandonAudioFocusRequest(req) }
+    }
+
+    private fun releaseTts() {
+        abandonDuckingFocus()
+        runCatching {
+            tts?.stop()
+            tts?.shutdown()
+        }
+        tts = null
+        ttsReady = false
+        pendingSpeechText = null
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun registerLocationUpdatesIfNeeded() {
+        if (locationListening) return
+        val hasPerm = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED || ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!hasPerm) return
+
+        val lm = getSystemService(LOCATION_SERVICE) as? LocationManager ?: return
+        val listener = LocationListener { location ->
+            handleLocationUpdate(location, force = false)
+        }
+        locationListener = listener
+        val providers = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
+        var registered = false
+        for (provider in providers) {
+            runCatching {
+                if (lm.isProviderEnabled(provider)) {
+                    lm.requestLocationUpdates(
+                        provider,
+                        RoadLocationFormatter.MIN_INTERVAL_MS,
+                        RoadLocationFormatter.MIN_DISTANCE_METERS.toFloat(),
+                        listener,
+                        mainHandler.looper
+                    )
+                    registered = true
+                }
+            }
+        }
+        locationListening = registered
+    }
+
+    private fun unregisterLocationUpdates() {
+        if (!locationListening) return
+        val lm = getSystemService(LOCATION_SERVICE) as? LocationManager
+        val listener = locationListener
+        if (lm != null && listener != null) {
+            runCatching { lm.removeUpdates(listener) }
+        }
+        locationListener = null
+        locationListening = false
+    }
+
+    fun refreshRoadAsync(force: Boolean) {
+        val location = resolveBestLastLocation() ?: return
+        handleLocationUpdate(location, force = force)
+    }
+
+    private fun handleLocationUpdate(location: Location, force: Boolean) {
+        val nowMs = System.currentTimeMillis()
+        if (!force && !RoadLocationFormatter.shouldFetchNewRoad(
+                lastLat = lastRoadLat,
+                lastLng = lastRoadLng,
+                curLat = location.latitude,
+                curLng = location.longitude,
+                lastFetchMs = lastRoadFetchMs,
+                nowMs = nowMs
+            )
+        ) {
+            return
+        }
+        lastRoadLat = location.latitude
+        lastRoadLng = location.longitude
+        lastRoadFetchMs = nowMs
+
+        serviceScope.launch(Dispatchers.IO) {
+            val resolved = RoadLocationService.resolveRoadLabel(
+                applicationContext,
+                location.latitude,
+                location.longitude
+            ) ?: return@launch
+            val changed = !resolved.equals(currentRoadLabel, ignoreCase = true)
+            withContext(Dispatchers.Main.immediate) {
+                currentRoadLabel = resolved
+                if (changed) {
+                    roadFreshUntilMs = System.currentTimeMillis() + 5_000L
+                    preferHolidayPhase = false
+                }
+                refreshActiveClockBlock(animateTopSwap = changed)
+            }
+            if (changed) {
+                prefsStore.saveRoadLabel(resolved)
+            }
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun resolveBestLastLocation(): Location? {
+        val hasFine = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        val hasCoarse = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!hasFine && !hasCoarse) return null
+
+        val lm = getSystemService(LOCATION_SERVICE) as? LocationManager ?: return null
+        val providers = listOf(
+            LocationManager.GPS_PROVIDER,
+            LocationManager.NETWORK_PROVIDER,
+            LocationManager.PASSIVE_PROVIDER
+        )
+        for (provider in providers) {
+            val loc = runCatching { lm.getLastKnownLocation(provider) }.getOrNull()
+            if (loc != null) return loc
+        }
+        return null
+    }
+
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density).roundToInt()
+
+    companion object {
+        private const val NOVA_LAUNCHER_PKG = "com.teslacoilsw.launcher"
+    }
+
+    private data class ServiceSnapshot(
+        val settings: NavSettings,
+        val recent: List<String>,
+        val pinnedPair: Pair<List<String>, Boolean>,
+        val splitPair: Triple<String?, String?, Boolean>,
+        val road: String?
+    )
+
+    private data class RenderKey(
+        val settings: NavSettings,
+        val quickPackages: List<String>,
+        val splitPair: Pair<String?, String?>
+    )
+}
