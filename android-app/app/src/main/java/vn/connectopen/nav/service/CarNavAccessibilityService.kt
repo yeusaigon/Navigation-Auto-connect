@@ -147,6 +147,8 @@ class CarNavAccessibilityService : AccessibilityService() {
     private var activeForegroundAppPkg: String? = null
     private var bootSplitCheckedThisSession: Boolean = false
     private var bootLaunchRunnable: Runnable? = null
+    private var welcomeCheckedThisSession: Boolean = false
+    private var welcomeAudioRunnable: Runnable? = null
     private var drivingSession = DrivingFatiguePolicy.SessionState()
     private var currentRoadLabel: String? = null
     private var bestLocationFix: Location? = null
@@ -421,6 +423,7 @@ class CarNavAccessibilityService : AccessibilityService() {
                     extraIgnored = ignored
                 )
                 maybeScheduleBootSplitLaunch(settings, fromBroadcast = false)
+                maybeScheduleWelcomeAudio(settings, fromBroadcast = false)
 
                 val needsRoad = settings.topBannerMode == TopBannerMode.SMART_AUTO ||
                     settings.topBannerMode == TopBannerMode.ROAD_ONLY
@@ -487,6 +490,7 @@ class CarNavAccessibilityService : AccessibilityService() {
         unregisterLocationUpdates()
         cancelTimers()
         releaseTts()
+        WelcomeAudioPlayer.stop()
         removeOverlay()
         drivingSession = DrivingFatiguePolicy.SessionState()
         NavServiceState.updateDrivingMinutes(0)
@@ -498,6 +502,35 @@ class CarNavAccessibilityService : AccessibilityService() {
     fun onBootSignalArrived() {
         mainHandler.post {
             maybeScheduleBootSplitLaunch(currentSettings, fromBroadcast = true)
+            maybeScheduleWelcomeAudio(currentSettings, fromBroadcast = true)
+        }
+    }
+
+    fun playWelcomeAudioNow(): Boolean = WelcomeAudioPlayer.play(applicationContext)
+
+    private fun maybeScheduleWelcomeAudio(settings: NavSettings, fromBroadcast: Boolean) {
+        if (welcomeCheckedThisSession && !fromBroadcast) return
+        welcomeCheckedThisSession = true
+        if (!settings.welcomeAudioEnabled) return
+
+        val bootSignal = fromBroadcast || NavServiceState.consumeBootBroadcastFlag()
+        val elapsedMs = SystemClock.elapsedRealtime()
+        serviceScope.launch {
+            val isFreshBoot = prefsStore.checkAndMarkWelcomeSession(elapsedMs, bootSignal)
+            if (!isFreshBoot || !currentSettings.welcomeAudioEnabled) return@launch
+            welcomeAudioRunnable?.let { mainHandler.removeCallbacks(it) }
+            val runnable = Runnable {
+                welcomeAudioRunnable = null
+                if (currentSettings.welcomeAudioEnabled) {
+                    WelcomeAudioPlayer.play(applicationContext)
+                }
+            }
+            welcomeAudioRunnable = runnable
+            val delayMs = currentSettings.welcomeAudioDelaySec.coerceIn(
+                NavSettings.MIN_WELCOME_DELAY_SEC,
+                NavSettings.MAX_WELCOME_DELAY_SEC
+            ) * 1_000L
+            mainHandler.postDelayed(runnable, delayMs)
         }
     }
 
@@ -561,6 +594,7 @@ class CarNavAccessibilityService : AccessibilityService() {
         unregisterLocationUpdates()
         cancelTimers()
         releaseTts()
+        WelcomeAudioPlayer.stop()
         observerJob?.cancel()
         removeOverlay()
         drivingSession = DrivingFatiguePolicy.SessionState()
@@ -1092,6 +1126,8 @@ class CarNavAccessibilityService : AccessibilityService() {
         mainHandler.removeCallbacks(autoPeekRunnable)
         bootLaunchRunnable?.let { mainHandler.removeCallbacks(it) }
         bootLaunchRunnable = null
+        welcomeAudioRunnable?.let { mainHandler.removeCallbacks(it) }
+        welcomeAudioRunnable = null
         stopClockTimers()
     }
 

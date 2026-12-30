@@ -69,6 +69,8 @@ object NavBackupCodec {
             put("bootLaunchDelaySec", s.bootLaunchDelaySec)
             put("drivingFatigueReminderEnabled", s.drivingFatigueReminderEnabled)
             put("drivingFatigueMinutes", s.drivingFatigueMinutes)
+            put("welcomeAudioEnabled", s.welcomeAudioEnabled)
+            put("welcomeAudioDelaySec", s.welcomeAudioDelaySec)
             put("visibilityMode", s.visibilityMode.name)
             put("autoHideDelaySec", s.autoHideDelaySec)
             put("autoDodgeKeyboard", s.autoDodgeKeyboard)
@@ -171,6 +173,8 @@ object NavBackupCodec {
                     defaults.drivingFatigueReminderEnabled
                 ),
                 drivingFatigueMinutes = sObj.optInt("drivingFatigueMinutes", defaults.drivingFatigueMinutes),
+                welcomeAudioEnabled = sObj.optBoolean("welcomeAudioEnabled", defaults.welcomeAudioEnabled),
+                welcomeAudioDelaySec = sObj.optInt("welcomeAudioDelaySec", defaults.welcomeAudioDelaySec),
                 visibilityMode = enumOrDefault(sObj.optString("visibilityMode"), defaults.visibilityMode),
                 autoHideDelaySec = sObj.optInt("autoHideDelaySec", defaults.autoHideDelaySec),
                 autoDodgeKeyboard = sObj.optBoolean("autoDodgeKeyboard", defaults.autoDodgeKeyboard),

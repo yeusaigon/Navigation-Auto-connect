@@ -239,6 +239,10 @@
     <string name="fatigue_status_active">Tracking: %1$d min continuous driving</string>
     <string name="fatigue_needs_location">Location permission is needed to track continuous driving</string>
     <string name="btn_test_fatigue">Test 2-hour rest reminder</string>
+    <string name="toggle_welcome_audio">Welcome chime &amp; seatbelt reminder</string>
+    <string name="hint_welcome_audio">Plays once per fresh start: gentle chime intro, soft piano bed, and warm male Vietnamese greeting (100% offline).</string>
+    <string name="label_welcome_delay">Delay after start:</string>
+    <string name="btn_test_welcome_audio">Preview welcome audio</string>
 
     <string name="section_auto_hide_apps">Auto-Hide Bar by App (Camera 360 / Reverse)</string>
     <string name="toggle_auto_hide_by_app">Auto-hide bar for selected apps</string>

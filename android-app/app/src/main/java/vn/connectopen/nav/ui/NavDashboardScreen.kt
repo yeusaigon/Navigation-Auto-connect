@@ -177,6 +177,9 @@ fun NavDashboardScreen(
     onToggleDrivingFatigue: (Boolean) -> Unit,
     onSelectDrivingFatigueMinutes: (Int) -> Unit,
     onTestFatigueReminder: () -> Unit,
+    onToggleWelcomeAudio: (Boolean) -> Unit,
+    onSelectWelcomeAudioDelaySec: (Int) -> Unit,
+    onTestWelcomeAudio: () -> Unit,
     onSelectIconPack: (NavIconPack) -> Unit,
     onToggleColoredIcons: (Boolean) -> Unit,
     onToggleDockBounce: (Boolean) -> Unit,
@@ -398,6 +401,9 @@ fun NavDashboardScreen(
                         onToggleDrivingFatigue = onToggleDrivingFatigue,
                         onSelectDrivingFatigueMinutes = onSelectDrivingFatigueMinutes,
                         onTestFatigueReminder = onTestFatigueReminder,
+                        onToggleWelcomeAudio = onToggleWelcomeAudio,
+                        onSelectWelcomeAudioDelaySec = onSelectWelcomeAudioDelaySec,
+                        onTestWelcomeAudio = onTestWelcomeAudio,
                         onSelectVisibilityMode = onSelectVisibilityMode,
                         onAutoHideDelayChange = onAutoHideDelayChange,
                         onToggleAutoDodgeKeyboard = onToggleAutoDodgeKeyboard,
@@ -507,6 +513,9 @@ fun NavDashboardScreen(
                 onToggleDrivingFatigue = onToggleDrivingFatigue,
                 onSelectDrivingFatigueMinutes = onSelectDrivingFatigueMinutes,
                 onTestFatigueReminder = onTestFatigueReminder,
+                onToggleWelcomeAudio = onToggleWelcomeAudio,
+                onSelectWelcomeAudioDelaySec = onSelectWelcomeAudioDelaySec,
+                onTestWelcomeAudio = onTestWelcomeAudio,
                 onSelectVisibilityMode = onSelectVisibilityMode,
                 onAutoHideDelayChange = onAutoHideDelayChange,
                 onToggleAutoDodgeKeyboard = onToggleAutoDodgeKeyboard,
@@ -811,6 +820,9 @@ private fun ActiveTabDetailPane(
     onToggleDrivingFatigue: (Boolean) -> Unit,
     onSelectDrivingFatigueMinutes: (Int) -> Unit,
     onTestFatigueReminder: () -> Unit,
+    onToggleWelcomeAudio: (Boolean) -> Unit,
+    onSelectWelcomeAudioDelaySec: (Int) -> Unit,
+    onTestWelcomeAudio: () -> Unit,
     onSelectVisibilityMode: (NavVisibilityMode) -> Unit,
     onAutoHideDelayChange: (Int) -> Unit,
     onToggleAutoDodgeKeyboard: (Boolean) -> Unit,
@@ -885,7 +897,10 @@ private fun ActiveTabDetailPane(
             onTestSpeakTimeNow = onTestSpeakTimeNow,
             onToggleDrivingFatigue = onToggleDrivingFatigue,
             onSelectDrivingFatigueMinutes = onSelectDrivingFatigueMinutes,
-            onTestFatigueReminder = onTestFatigueReminder
+            onTestFatigueReminder = onTestFatigueReminder,
+            onToggleWelcomeAudio = onToggleWelcomeAudio,
+            onSelectWelcomeAudioDelaySec = onSelectWelcomeAudioDelaySec,
+            onTestWelcomeAudio = onTestWelcomeAudio
         )
         AppleSettingsTab.SYSTEM -> SystemAndSafetyTabContent(
             state = state,
@@ -1394,7 +1409,10 @@ private fun ClockRoadTabContent(
     onTestSpeakTimeNow: () -> Unit,
     onToggleDrivingFatigue: (Boolean) -> Unit,
     onSelectDrivingFatigueMinutes: (Int) -> Unit,
-    onTestFatigueReminder: () -> Unit
+    onTestFatigueReminder: () -> Unit,
+    onToggleWelcomeAudio: (Boolean) -> Unit,
+    onSelectWelcomeAudioDelaySec: (Int) -> Unit,
+    onTestWelcomeAudio: () -> Unit
 ) {
     val palette = LocalApplePalette.current
     val settings = state.settings
@@ -1607,6 +1625,34 @@ private fun ClockRoadTabContent(
                             onClick = onTestFatigueReminder
                         )
                     }
+                }
+                AppleRowDivider()
+                AppleSwitchRow(
+                    title = stringResource(R.string.toggle_welcome_audio),
+                    subtitle = stringResource(R.string.hint_welcome_audio),
+                    checked = settings.welcomeAudioEnabled,
+                    onCheckedChange = onToggleWelcomeAudio
+                )
+                if (settings.welcomeAudioEnabled) {
+                    AppleRowDivider()
+                    AppleSegmentedRow(
+                        title = stringResource(R.string.label_welcome_delay),
+                        options = listOf(
+                            15 to "15s",
+                            30 to "30s",
+                            45 to "45s",
+                            60 to "60s"
+                        ),
+                        selected = settings.welcomeAudioDelaySec,
+                        onSelect = onSelectWelcomeAudioDelaySec
+                    )
+                    AppleRowDivider()
+                    AppleActionRow(
+                        title = stringResource(R.string.btn_test_welcome_audio),
+                        valueLabel = stringResource(R.string.action_speak_now),
+                        valueColor = palette.accentBlue,
+                        onClick = onTestWelcomeAudio
+                    )
                 }
             }
         }

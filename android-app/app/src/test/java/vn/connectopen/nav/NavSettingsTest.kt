@@ -855,6 +855,30 @@ class NavSettingsTest {
     }
 
     @Test
+    fun `v24 welcomeAudioEnabled defaults true at 30s, clamps delay safely, and round-trips in backup`() {
+        val defaults = NavSettings()
+        assertTrue(defaults.welcomeAudioEnabled)
+        assertEquals(30, defaults.welcomeAudioDelaySec)
+        assertEquals(10, NavSettings(welcomeAudioDelaySec = 1).normalized().welcomeAudioDelaySec)
+        assertEquals(90, NavSettings(welcomeAudioDelaySec = 300).normalized().welcomeAudioDelaySec)
+
+        val custom = NavSettings(welcomeAudioEnabled = false, welcomeAudioDelaySec = 45).normalized()
+        val json = NavBackupCodec.exportToJson(
+            NavBackupBundle(
+                settings = custom,
+                pinnedApps = emptyList(),
+                pinnedCustomized = false,
+                splitPairs = emptyList(),
+                splitPairsCustomized = false,
+                autoHideApps = emptyList()
+            )
+        )
+        val restored = NavBackupCodec.importFromJson(json)
+        assertEquals(false, restored?.settings?.welcomeAudioEnabled)
+        assertEquals(45, restored?.settings?.welcomeAudioDelaySec)
+    }
+
+    @Test
     fun `slim edge handle applies only when collapsed and docked to an edge`() {
         assertTrue(NavSettings(dockEdge = NavDockEdge.BOTTOM, isCollapsed = true).shouldUseSlimEdgeHandle())
         assertFalse(NavSettings(dockEdge = NavDockEdge.FLOATING, isCollapsed = true).shouldUseSlimEdgeHandle())

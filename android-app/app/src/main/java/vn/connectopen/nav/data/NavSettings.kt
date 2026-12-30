@@ -179,6 +179,8 @@ data class NavSettings(
     val bootLaunchDelaySec: Int = DEFAULT_BOOT_LAUNCH_DELAY_SEC,
     val drivingFatigueReminderEnabled: Boolean = true,
     val drivingFatigueMinutes: Int = DEFAULT_FATIGUE_MINUTES,
+    val welcomeAudioEnabled: Boolean = true,
+    val welcomeAudioDelaySec: Int = DEFAULT_WELCOME_DELAY_SEC,
     val visibilityMode: NavVisibilityMode = NavVisibilityMode.AUTO_PEEK_SLIM,
     val autoHideDelaySec: Int = DEFAULT_AUTO_HIDE_SEC,
     val autoDodgeKeyboard: Boolean = true,
@@ -203,6 +205,7 @@ data class NavSettings(
         clockFlipIntervalSec = clockFlipIntervalSec.coerceIn(MIN_CLOCK_FLIP_SEC, MAX_CLOCK_FLIP_SEC),
         bootLaunchDelaySec = bootLaunchDelaySec.coerceIn(MIN_BOOT_LAUNCH_DELAY_SEC, MAX_BOOT_LAUNCH_DELAY_SEC),
         drivingFatigueMinutes = drivingFatigueMinutes.coerceIn(MIN_FATIGUE_MINUTES, MAX_FATIGUE_MINUTES),
+        welcomeAudioDelaySec = welcomeAudioDelaySec.coerceIn(MIN_WELCOME_DELAY_SEC, MAX_WELCOME_DELAY_SEC),
         recentAppsCount = when {
             recentAppsCount <= 0 -> 0
             recentAppsCount <= 3 -> 3
@@ -284,5 +287,9 @@ data class NavSettings(
         const val MIN_FATIGUE_MINUTES = 60
         const val MAX_FATIGUE_MINUTES = 240
         const val DEFAULT_FATIGUE_MINUTES = 120
+
+        const val MIN_WELCOME_DELAY_SEC = 10
+        const val MAX_WELCOME_DELAY_SEC = 90
+        const val DEFAULT_WELCOME_DELAY_SEC = 30
     }
 }

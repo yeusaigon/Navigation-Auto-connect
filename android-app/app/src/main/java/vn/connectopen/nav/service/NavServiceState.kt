@@ -105,6 +105,10 @@ object NavServiceState {
         return activeService?.speakFatigueTestAlert() ?: false
     }
 
+    fun triggerPlayWelcomeAudioNow(): Boolean {
+        return activeService?.playWelcomeAudioNow() ?: false
+    }
+
     fun triggerRefreshRoad() {
         activeService?.refreshRoadAsync(force = true)
     }

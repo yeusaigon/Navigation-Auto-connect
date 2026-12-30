@@ -567,6 +567,16 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
         update { it.copy(drivingFatigueReminderEnabled = enabled) }
     fun setDrivingFatigueMinutes(minutes: Int) =
         update { it.copy(drivingFatigueMinutes = minutes) }
+    fun setWelcomeAudioEnabled(enabled: Boolean) =
+        update { it.copy(welcomeAudioEnabled = enabled) }
+    fun setWelcomeAudioDelaySec(sec: Int) =
+        update { it.copy(welcomeAudioDelaySec = sec) }
+    fun testWelcomeAudioNow() {
+        val playedByService = NavServiceState.triggerPlayWelcomeAudioNow()
+        if (!playedByService) {
+            vn.connectopen.nav.service.WelcomeAudioPlayer.play(getApplication())
+        }
+    }
 
     suspend fun exportBackupJson(): String = NavBackupCodec.exportToJson(store.exportBackupBundle())
 

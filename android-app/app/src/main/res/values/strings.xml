@@ -239,6 +239,10 @@
     <string name="fatigue_status_active">Đang theo dõi: đã lái liên tục %1$d phút</string>
     <string name="fatigue_needs_location">Cần cấp quyền Vị trí để tự đếm giờ chạy xe</string>
     <string name="btn_test_fatigue">Đọc thử nhắc nghỉ 2 giờ</string>
+    <string name="toggle_welcome_audio">Lời chào khởi hành &amp; thắt dây an toàn</string>
+    <string name="hint_welcome_audio">Phát 1 lần mỗi khi nổ máy: tiếng chime mở đầu, nhạc nền piano nhẹ và giọng nam chào đón ấm áp (chạy 100% offline).</string>
+    <string name="label_welcome_delay">Phát sau khi khởi động:</string>
+    <string name="btn_test_welcome_audio">Nghe thử lời chào khởi hành</string>
 
     <string name="section_auto_hide_apps">Tự ẩn thanh theo ứng dụng (Camera 360 / Lùi)</string>
     <string name="toggle_auto_hide_by_app">Tự ẩn thanh khi mở app đã chọn</string>

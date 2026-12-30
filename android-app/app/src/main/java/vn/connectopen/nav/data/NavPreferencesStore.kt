@@ -75,6 +75,9 @@ class NavPreferencesStore(private val context: Context) {
         val DRIVING_FATIGUE_ENABLED = booleanPreferencesKey("driving_fatigue_enabled")
         val DRIVING_FATIGUE_MINUTES = intPreferencesKey("driving_fatigue_minutes")
         val LAST_BOOT_ELAPSED_MS = stringPreferencesKey("last_boot_elapsed_ms")
+        val WELCOME_AUDIO_ENABLED = booleanPreferencesKey("welcome_audio_enabled")
+        val WELCOME_AUDIO_DELAY_SEC = intPreferencesKey("welcome_audio_delay_sec")
+        val LAST_WELCOME_ELAPSED_MS = stringPreferencesKey("last_welcome_elapsed_ms")
         val VISIBILITY_MODE = stringPreferencesKey("visibility_mode")
         val AUTO_HIDE_SEC = intPreferencesKey("auto_hide_sec")
         val AUTO_DODGE_KEYBOARD = booleanPreferencesKey("auto_dodge_keyboard")
@@ -265,6 +268,21 @@ class NavPreferencesStore(private val context: Context) {
         return shouldRun
     }
 
+    suspend fun checkAndMarkWelcomeSession(currentElapsedMs: Long, bootReceiverFired: Boolean): Boolean {
+        var shouldRun = false
+        context.navDataStore.edit { prefs ->
+            val prevElapsed = prefs[Keys.LAST_WELCOME_ELAPSED_MS]?.toLongOrNull() ?: Long.MAX_VALUE
+            val freshBoot = bootReceiverFired ||
+                currentElapsedMs < prevElapsed ||
+                (prevElapsed == Long.MAX_VALUE && currentElapsedMs < 180_000L)
+            if (freshBoot) {
+                shouldRun = true
+            }
+            prefs[Keys.LAST_WELCOME_ELAPSED_MS] = currentElapsedMs.toString()
+        }
+        return shouldRun
+    }
+
     suspend fun exportBackupBundle(): NavBackupBundle {
         val prefs = context.navDataStore.data.first()
         return NavBackupBundle(
@@ -358,6 +376,8 @@ class NavPreferencesStore(private val context: Context) {
         prefs[Keys.BOOT_LAUNCH_DELAY_SEC] = next.bootLaunchDelaySec
         prefs[Keys.DRIVING_FATIGUE_ENABLED] = next.drivingFatigueReminderEnabled
         prefs[Keys.DRIVING_FATIGUE_MINUTES] = next.drivingFatigueMinutes
+        prefs[Keys.WELCOME_AUDIO_ENABLED] = next.welcomeAudioEnabled
+        prefs[Keys.WELCOME_AUDIO_DELAY_SEC] = next.welcomeAudioDelaySec
         prefs[Keys.VISIBILITY_MODE] = next.visibilityMode.name
         prefs[Keys.AUTO_HIDE_SEC] = next.autoHideDelaySec
         prefs[Keys.AUTO_DODGE_KEYBOARD] = next.autoDodgeKeyboard
@@ -424,6 +444,8 @@ class NavPreferencesStore(private val context: Context) {
         bootLaunchDelaySec = prefs[Keys.BOOT_LAUNCH_DELAY_SEC] ?: NavSettings.DEFAULT_BOOT_LAUNCH_DELAY_SEC,
         drivingFatigueReminderEnabled = prefs[Keys.DRIVING_FATIGUE_ENABLED] ?: true,
         drivingFatigueMinutes = prefs[Keys.DRIVING_FATIGUE_MINUTES] ?: NavSettings.DEFAULT_FATIGUE_MINUTES,
+        welcomeAudioEnabled = prefs[Keys.WELCOME_AUDIO_ENABLED] ?: true,
+        welcomeAudioDelaySec = prefs[Keys.WELCOME_AUDIO_DELAY_SEC] ?: NavSettings.DEFAULT_WELCOME_DELAY_SEC,
         visibilityMode = enumOrDefault(prefs[Keys.VISIBILITY_MODE], NavVisibilityMode.AUTO_PEEK_SLIM),
         autoHideDelaySec = prefs[Keys.AUTO_HIDE_SEC] ?: NavSettings.DEFAULT_AUTO_HIDE_SEC,
         autoDodgeKeyboard = prefs[Keys.AUTO_DODGE_KEYBOARD] ?: true,
