@@ -791,13 +791,13 @@ class NavSettingsTest {
     }
 
     @Test
-    fun `v22 mini-map WebView toggle defaults false, validates Google Maps hosts, and round-trips universal wallpaper`() {
-        assertFalse(NavSettings().launcherMiniMapEnabled)
+    fun `v23 universal wallpaper and connectivity shortcuts round-trip and PA A drops bottom corner offset to 4dp when clock hidden`() {
         assertEquals(4, vn.connectopen.nav.data.WallpaperMode.entries.size)
+        assertTrue(NavSettings().showConnectivityShortcuts)
 
         val custom = NavSettings(
-            launcherMiniMapEnabled = true,
-            launcherWallpaperMode = vn.connectopen.nav.data.WallpaperMode.DYNAMIC_UNIVERSAL
+            launcherWallpaperMode = vn.connectopen.nav.data.WallpaperMode.DYNAMIC_UNIVERSAL,
+            showConnectivityShortcuts = false
         ).normalized()
         val json = NavBackupCodec.exportToJson(
             NavBackupBundle(
@@ -810,27 +810,47 @@ class NavSettingsTest {
             )
         )
         val restored = NavBackupCodec.importFromJson(json)
-        assertEquals(true, restored?.settings?.launcherMiniMapEnabled)
         assertEquals(
             vn.connectopen.nav.data.WallpaperMode.DYNAMIC_UNIVERSAL,
             restored?.settings?.launcherWallpaperMode
         )
+        assertEquals(false, restored?.settings?.showConnectivityShortcuts)
 
-        // Strict HTTPS allowlist prevents http downgrade and prefix-spoof domains
-        assertTrue(vn.connectopen.nav.data.HomeLauncherPolicy.isAllowedMapsWebUrl("https://www.google.com/maps"))
-        assertTrue(vn.connectopen.nav.data.HomeLauncherPolicy.isAllowedMapsWebUrl("https://maps.google.com.vn/maps?q=HCM"))
-        assertTrue(vn.connectopen.nav.data.HomeLauncherPolicy.isAllowedMapsWebUrl("https://maps.app.goo.gl/abc"))
-        assertFalse(vn.connectopen.nav.data.HomeLauncherPolicy.isAllowedMapsWebUrl("http://www.google.com/maps"))
-        assertFalse(vn.connectopen.nav.data.HomeLauncherPolicy.isAllowedMapsWebUrl("https://evilgoogle.com/maps"))
-        assertFalse(vn.connectopen.nav.data.HomeLauncherPolicy.isAllowedMapsWebUrl("javascript:alert(1)"))
-
+        // PA A: On Home when bottom-right clock hides, right dock slides flush to 4dp edge
         assertEquals(
-            vn.connectopen.nav.data.HomeLauncherPolicy.DEFAULT_MINI_MAP_URL,
-            vn.connectopen.nav.data.HomeLauncherPolicy.buildGoogleMapsWebUrl("   ")
+            4,
+            vn.connectopen.nav.data.HomeLauncherPolicy.resolveBottomCornerOffsetDp(
+                clockVisibleNow = false,
+                clockAtThisCorner = true,
+                measuredClockWidthDp = 180
+            )
         )
-        assertTrue(
-            vn.connectopen.nav.data.HomeLauncherPolicy.buildGoogleMapsWebUrl("Bến Thành")
-                .startsWith("https://www.google.com/maps/search/?api=1&query=")
+        // On Maps/apps when clock reappears, right dock clears the measured clock width + 6dp
+        assertEquals(
+            186,
+            vn.connectopen.nav.data.HomeLauncherPolicy.resolveBottomCornerOffsetDp(
+                clockVisibleNow = true,
+                clockAtThisCorner = true,
+                measuredClockWidthDp = 180
+            )
+        )
+        // Fallback width when clock not measured yet
+        assertEquals(
+            202,
+            vn.connectopen.nav.data.HomeLauncherPolicy.resolveBottomCornerOffsetDp(
+                clockVisibleNow = true,
+                clockAtThisCorner = true,
+                measuredClockWidthDp = 0
+            )
+        )
+        // Opposite corner stays flush at 4dp
+        assertEquals(
+            4,
+            vn.connectopen.nav.data.HomeLauncherPolicy.resolveBottomCornerOffsetDp(
+                clockVisibleNow = true,
+                clockAtThisCorner = false,
+                measuredClockWidthDp = 180
+            )
         )
     }
 

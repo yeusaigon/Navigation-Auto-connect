@@ -437,7 +437,6 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
     fun setShowAllAppsButton(show: Boolean) = update { it.copy(showAllAppsButton = show) }
     fun setAllAppsBehavior(behavior: NavAllAppsBehavior) = update { it.copy(allAppsBehavior = behavior) }
     fun setLauncherAutoFilterCarApps(enabled: Boolean) = update { it.copy(launcherAutoFilterCarApps = enabled) }
-    fun setLauncherMiniMapEnabled(enabled: Boolean) = update { it.copy(launcherMiniMapEnabled = enabled) }
     fun setLauncherWallpaperMode(mode: vn.connectopen.nav.data.WallpaperMode) =
         update { it.copy(launcherWallpaperMode = mode) }
     fun setShowClock(show: Boolean) = update { it.copy(showClock = show) }
@@ -448,6 +447,7 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
     fun setIconPack(pack: NavIconPack) = update { it.copy(iconPack = pack) }
     fun setColoredIcons(colored: Boolean) = update { it.copy(coloredIcons = colored) }
     fun setDockBounceEnabled(enabled: Boolean) = update { it.copy(dockBounceEnabled = enabled) }
+    fun setShowConnectivityShortcuts(enabled: Boolean) = update { it.copy(showConnectivityShortcuts = enabled) }
     fun setQuickAppsMode(mode: NavQuickAppsMode) = update {
         val count = if (it.recentAppsCount == 0) 4 else it.recentAppsCount
         it.copy(quickAppsMode = mode, recentAppsCount = count)

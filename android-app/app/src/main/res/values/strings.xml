@@ -91,6 +91,10 @@
     <string name="toggle_colored_icons">Phím màu sắc nét viền đen kiểu phụ đề (giữ màu nổi bật)</string>
     <string name="toggle_dock_bounce">Hiệu ứng nảy MacBook Dock &amp; xòe cặp 50/50</string>
     <string name="hint_dock_bounce">Khi chạm, phím bật to kèm sóng nhẹ ở phím kề bên và xòe 2 icon cặp đôi ra hai bên để nhìn rõ app.</string>
+    <string name="toggle_connectivity_shortcuts">Lối tắt Wi-Fi &amp; Bluetooth nổi bật trên thanh</string>
+    <string name="hint_connectivity_shortcuts">2 icon lớn hơn màu xanh ngọc / xanh dương: chạm Wi-Fi mở bảng chọn mạng nổi, chạm Bluetooth mở ghép nối nhanh (ẩn gọn ở lề dọc).</string>
+    <string name="cd_wifi_shortcut">Mở nhanh Wi-Fi</string>
+    <string name="cd_bluetooth_shortcut">Mở nhanh Bluetooth</string>
     <string name="section_car_launcher">Car Launcher tích hợp (Thay Nova)</string>
     <string name="launcher_status_default">Đang làm Màn hình chính mặc định</string>
     <string name="launcher_status_not_default">Chưa đặt làm Màn hình chính mặc định</string>
@@ -298,15 +302,6 @@
     <string name="wp_chip_xl7">XL7</string>
     <string name="wp_chip_universal">Chung</string>
     <string name="wp_chip_system">Hệ thống</string>
-    <string name="toggle_launcher_minimap">Hiện bản đồ mini Google Maps (WebView)</string>
-    <string name="hint_launcher_minimap">Mặc định tắt để tiết kiệm RAM. Khi bật sẽ hiện khung web google.com/maps ngay trên Trang chủ kèm nút phóng to và mở app gốc.</string>
-    <string name="launcher_minimap_short">Bản đồ</string>
-    <string name="minimap_header_title">Google Maps</string>
-    <string name="minimap_reload">Tải lại bản đồ</string>
-    <string name="minimap_expand">Phóng to bản đồ</string>
-    <string name="minimap_collapse">Thu nhỏ bản đồ</string>
-    <string name="minimap_open_native">Mở app Google Maps</string>
-    <string name="minimap_hide">Ẩn bản đồ mini</string>
     <string name="wp_mode_custom">Chọn ảnh từ Thư viện / USB</string>
     <string name="wp_mode_custom_desc" formatted="false">Hiển thị toàn bộ ảnh 100% không crop</string>
     <string name="wp_mode_system">Hình nền gốc của đầu Android</string>

@@ -2,6 +2,13 @@
 
 Thanh điều hướng buồng lái trong suốt `0%` & **Car Launcher động XL7** dành cho **đầu màn hình Android trên xe hơi**, thuộc hệ sinh thái **Connect Open** (`Phan Minh Trí`).
 
+## Tính năng nổi bật (`v23` — Build 23)
+- **Gỡ hẳn `WebView` Mini-Map:** Trả lại Trang chủ siêu nhẹ (`0 MB` WebView), ưu tiên ổn định và tốc độ trên đầu xe Android.
+- **Lối tắt Wi-Fi & Bluetooth nổi bật ngay trên thanh điều hướng:** 2 icon tròn lớn hơn, màu **Xanh ngọc (Wi-Fi)** & **Xanh dương (Bluetooth)** viền đen phụ đề dễ bấm; chạm Wi-Fi mở bảng chọn mạng nổi ngay trên Google Maps (Android 10+), chạm Bluetooth mở nhanh ghép nối; tự đổi trạng thái thực theo thời gian thực và ẩn gọn trên lề dọc.
+- **Dồn Cặp đôi & App yêu thích sát góc phải khi ở Trang chủ (PA A):** Khi đồng hồ góc phải tạm ẩn trên Trang chủ (vì đã có đồng hồ tròn ở giữa), bỏ hoàn toàn khoảng trống thừa để cụm Cặp đôi `50/50`, App yêu thích và Wi-Fi/BT dồn cân đối sát mép phải; mở Maps/app khác đồng hồ tự hiện lại.
+- **Kéo thả trực tiếp icon trên Trang chủ `8×4`:** Nhấn giữ và kéo bất kỳ ứng dụng nào để di chuyển hoặc hoán đổi vị trí ngay (không cần mở chế độ `Sửa` trước); nhấn giữ thả tại chỗ vẫn mở menu nhanh.
+- **Thao tác nhanh tối giản (Bỏ nút ba chấm `⋮`):** Chạm thẳng vào **Đồng hồ tròn giữa** để mở Cài đặt; nhấn giữ vùng trống màn hình chính để mở thanh chỉnh sửa (`Hình nền`, `+ App`, `+ Widget`, `Nhà / CQ`).
+
 ## Tính năng nổi bật (`v22` — Build 22)
 - **Mini-Map Google Maps (`WebView`) tùy chọn ngay trên Trang chủ:**
   - Mặc định tắt (`0 MB` RAM khi không dùng); bật/tắt trong **Cài đặt → Thanh & Vị trí → Car Launcher** hoặc nút **`Bản đồ`** trong chế độ **`Sửa`**.

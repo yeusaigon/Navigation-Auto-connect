@@ -31,6 +31,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -61,7 +62,6 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EditLocationAlt
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Tune
@@ -131,7 +131,6 @@ import vn.connectopen.nav.data.WeatherEffect
 import vn.connectopen.nav.service.NavServiceState
 import vn.connectopen.nav.ui.AnalogCarDialClock
 import vn.connectopen.nav.ui.HomeDynamicSkyCanvas
-import vn.connectopen.nav.ui.HomeMiniMapWebCard
 import vn.connectopen.nav.ui.theme.CockpitColors
 import vn.connectopen.nav.ui.theme.NavConnectTheme
 import java.util.Calendar
@@ -318,9 +317,7 @@ class CarLauncherActivity : ComponentActivity() {
             var showWallpaperDialog by remember { mutableStateOf(false) }
             var showShortcutEditor by remember { mutableStateOf(false) }
             var menuTargetApp by remember { mutableStateOf<AppDrawerEntry?>(null) }
-            var zinExpanded by remember { mutableStateOf(false) }
             var isEditFilterMode by remember { mutableStateOf(false) }
-            var miniMapExpanded by remember { mutableStateOf(false) }
 
             val skyActive = isResumedState.value && !showDrawerState.value
             val isDarkDial = settings.launcherWallpaperMode == WallpaperMode.SYSTEM_WALLPAPER ||
@@ -359,11 +356,9 @@ class CarLauncherActivity : ComponentActivity() {
                             indication = null,
                             onClick = {
                                 if (editModeState.value) editModeState.value = false
-                                if (zinExpanded) zinExpanded = false
                             },
                             onLongClick = {
                                 editModeState.value = !editModeState.value
-                                zinExpanded = false
                             }
                         )
                 ) {
@@ -441,15 +436,18 @@ class CarLauncherActivity : ComponentActivity() {
                             Column(
                                 modifier = Modifier
                                     .align(Alignment.Center)
-                                    .padding(top = 34.dp)
+                                    .padding(top = 24.dp)
                                     .zIndex(2f),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(5.dp)
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 AnalogCarDialClock(
                                     isDarkDial = isDarkDial,
                                     isActive = skyActive,
-                                    modifier = Modifier.size(144.dp)
+                                    modifier = Modifier
+                                        .size(173.dp)
+                                        .clip(CircleShape)
+                                        .clickable { openNavSettings() }
                                 )
                                 val snap = weatherSnapshot
                                 if (settings.launcherWeatherEnabled && snap != null) {
@@ -591,134 +589,49 @@ class CarLauncherActivity : ComponentActivity() {
                             }
                         }
 
-                        // D. Top-right Optional Live Google Maps WebView Mini-Card (0 MB RAM when toggled off!)
-                        if (settings.launcherMiniMapEnabled && !editModeState.value && !showDrawerState.value) {
-                            HomeMiniMapWebCard(
-                                url = HomeLauncherPolicy.DEFAULT_MINI_MAP_URL,
-                                isActive = skyActive,
-                                expanded = miniMapExpanded,
-                                onToggleExpand = { miniMapExpanded = !miniMapExpanded },
-                                onOpenNativeMaps = {
-                                    launchPackage("com.google.android.apps.maps")
-                                },
-                                onHide = {
-                                    miniMapExpanded = false
-                                    scope.launch {
-                                        store.update { it.copy(launcherMiniMapEnabled = false) }
+                        // D. Top-right Edit Controls (shown ONLY after long-pressing empty Home wallpaper — no ⋮ button!)
+                        if (editModeState.value) {
+                            Row(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .zIndex(10f),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                LauncherPillButton(
+                                    label = stringResource(R.string.launcher_change_wallpaper),
+                                    icon = { Icon(Icons.Rounded.Wallpaper, null, tint = Color.White, modifier = Modifier.size(14.dp)) },
+                                    accentColor = Color(0xFF059669),
+                                    onClick = { showWallpaperDialog = true }
+                                )
+                                LauncherPillButton(
+                                    label = stringResource(R.string.launcher_edit_home_apps),
+                                    icon = { Icon(Icons.Rounded.Add, null, tint = Color.White, modifier = Modifier.size(14.dp)) },
+                                    accentColor = Color(0xFF0284C7),
+                                    onClick = { showHomeAppPicker = true }
+                                )
+                                LauncherPillButton(
+                                    label = stringResource(R.string.launcher_add_widget),
+                                    icon = { Icon(Icons.Rounded.Widgets, null, tint = Color.White, modifier = Modifier.size(14.dp)) },
+                                    onClick = { showWidgetPicker = true }
+                                )
+                                LauncherPillButton(
+                                    label = stringResource(R.string.launcher_addresses_short),
+                                    icon = { Icon(Icons.Rounded.EditLocationAlt, null, tint = Color.White, modifier = Modifier.size(14.dp)) },
+                                    onClick = { showShortcutEditor = true }
+                                )
+                                LauncherPillButton(
+                                    label = stringResource(
+                                        if (settings.launcherShowLabels) R.string.launcher_hide_labels else R.string.launcher_show_labels
+                                    ),
+                                    onClick = {
+                                        scope.launch { store.update { it.copy(launcherShowLabels = !it.launcherShowLabels) } }
                                     }
-                                },
-                                modifier = if (miniMapExpanded) {
-                                    Modifier
-                                        .align(Alignment.CenterEnd)
-                                        .padding(top = 36.dp, bottom = 6.dp)
-                                        .fillMaxWidth(0.68f)
-                                        .fillMaxHeight(0.86f)
-                                        .zIndex(9f)
-                                } else {
-                                    Modifier
-                                        .align(Alignment.TopEnd)
-                                        .padding(top = 38.dp)
-                                        .width(320.dp)
-                                        .height(236.dp)
-                                        .zIndex(8f)
-                                }
-                            )
-                        }
-
-                        // E. Top-right Zin Clean Menu (⋮) or Expanded Edit Controls
-                        Row(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .zIndex(10f),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            when {
-                                editModeState.value -> {
-                                    LauncherPillButton(
-                                        label = stringResource(R.string.launcher_change_wallpaper),
-                                        icon = { Icon(Icons.Rounded.Wallpaper, null, tint = Color.White, modifier = Modifier.size(14.dp)) },
-                                        accentColor = Color(0xFF059669),
-                                        onClick = { showWallpaperDialog = true }
-                                    )
-                                    LauncherPillButton(
-                                        label = stringResource(R.string.launcher_minimap_short),
-                                        icon = { Icon(Icons.Rounded.Map, null, tint = Color.White, modifier = Modifier.size(14.dp)) },
-                                        accentColor = if (settings.launcherMiniMapEnabled) Color(0xFF0284C7) else null,
-                                        onClick = {
-                                            miniMapExpanded = false
-                                            scope.launch {
-                                                store.update { it.copy(launcherMiniMapEnabled = !it.launcherMiniMapEnabled) }
-                                            }
-                                        }
-                                    )
-                                    LauncherPillButton(
-                                        label = stringResource(R.string.launcher_edit_home_apps),
-                                        icon = { Icon(Icons.Rounded.Add, null, tint = Color.White, modifier = Modifier.size(14.dp)) },
-                                        accentColor = Color(0xFF0284C7),
-                                        onClick = { showHomeAppPicker = true }
-                                    )
-                                    LauncherPillButton(
-                                        label = stringResource(R.string.launcher_add_widget),
-                                        icon = { Icon(Icons.Rounded.Widgets, null, tint = Color.White, modifier = Modifier.size(14.dp)) },
-                                        onClick = { showWidgetPicker = true }
-                                    )
-                                    LauncherPillButton(
-                                        label = stringResource(R.string.launcher_addresses_short),
-                                        icon = { Icon(Icons.Rounded.EditLocationAlt, null, tint = Color.White, modifier = Modifier.size(14.dp)) },
-                                        onClick = { showShortcutEditor = true }
-                                    )
-                                    LauncherPillButton(
-                                        label = stringResource(
-                                            if (settings.launcherShowLabels) R.string.launcher_hide_labels else R.string.launcher_show_labels
-                                        ),
-                                        onClick = {
-                                            scope.launch { store.update { it.copy(launcherShowLabels = !it.launcherShowLabels) } }
-                                        }
-                                    )
-                                    LauncherPillButton(
-                                        label = stringResource(R.string.launcher_done),
-                                        onClick = { editModeState.value = false }
-                                    )
-                                }
-                                settings.launcherZinCompactMenu && !zinExpanded -> {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = Color(0x55090D16),
-                                        border = BorderStroke(1.dp, Color(0x45FFFFFF)),
-                                        modifier = Modifier
-                                            .size(30.dp)
-                                            .clip(CircleShape)
-                                            .clickable { zinExpanded = true }
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.MoreVert,
-                                                contentDescription = stringResource(R.string.launcher_customize_short),
-                                                tint = Color.White,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                                else -> {
-                                    LauncherPillButton(
-                                        label = stringResource(R.string.launcher_customize_short),
-                                        icon = { Icon(Icons.Rounded.Tune, null, tint = Color.White, modifier = Modifier.size(14.dp)) },
-                                        onClick = {
-                                            editModeState.value = true
-                                            zinExpanded = false
-                                        }
-                                    )
-                                    LauncherPillButton(
-                                        label = stringResource(R.string.settings_title),
-                                        icon = { Icon(Icons.Rounded.Settings, null, tint = Color.White, modifier = Modifier.size(14.dp)) },
-                                        onClick = {
-                                            zinExpanded = false
-                                            openNavSettings()
-                                        }
-                                    )
-                                }
+                                )
+                                LauncherPillButton(
+                                    label = stringResource(R.string.launcher_done),
+                                    onClick = { editModeState.value = false }
+                                )
                             }
                         }
                     }
@@ -1172,8 +1085,8 @@ private fun HomeFreeDragGrid(
             pkg to (col to row)
         }
 
-        // Subtle dashed slots only in Edit mode
-        if (editMode) {
+        // Subtle dashed slots shown in Edit mode OR automatically while directly dragging any app icon
+        if (editMode || draggingPkg != null) {
             for (r in 0 until rows) {
                 for (c in 0 until cols) {
                     val isHovered = hoveredCell?.second == (c to r)
@@ -1247,10 +1160,42 @@ private fun HomeFreeDragGrid(
                                         )
                                     }
                                 } else {
-                                    Modifier.combinedClickable(
-                                        onClick = { onLaunch(placement.packageName) },
-                                        onLongClick = { onLongPressApp(entry) }
-                                    )
+                                    val tapOpenMenuThresholdPx = with(density) { 12.dp.toPx() }
+                                    Modifier
+                                        .pointerInput(placement.packageName) {
+                                            detectTapGestures(onTap = { onLaunch(placement.packageName) })
+                                        }
+                                        .pointerInput(placement.packageName, placement.col, placement.row) {
+                                            var dragMovedPx = 0f
+                                            detectDragGesturesAfterLongPress(
+                                                onDragStart = {
+                                                    dragMovedPx = 0f
+                                                    draggingPkg = placement.packageName
+                                                    dragOriginOffset = Offset(baseX, baseY)
+                                                    dragDelta = Offset.Zero
+                                                },
+                                                onDrag = { change, amount ->
+                                                    change.consume()
+                                                    dragDelta += amount
+                                                    dragMovedPx += amount.getDistance()
+                                                },
+                                                onDragEnd = {
+                                                    val target = hoveredCell?.second
+                                                    val releasedInPlace = dragMovedPx < tapOpenMenuThresholdPx
+                                                    draggingPkg = null
+                                                    dragDelta = Offset.Zero
+                                                    if (releasedInPlace) {
+                                                        onLongPressApp(entry)
+                                                    } else if (target != null && (target.first != placement.col || target.second != placement.row)) {
+                                                        onMoveOrSwap(placement.packageName, target.first, target.second)
+                                                    }
+                                                },
+                                                onDragCancel = {
+                                                    draggingPkg = null
+                                                    dragDelta = Offset.Zero
+                                                }
+                                            )
+                                        }
                                 }
                             )
                             .padding(horizontal = 4.dp, vertical = 4.dp),

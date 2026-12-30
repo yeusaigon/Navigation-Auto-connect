@@ -46,7 +46,6 @@ object NavBackupCodec {
             put("launcherWeatherTwoLevel", s.launcherWeatherTwoLevel)
             put("launcherHomeShortcutAddress", s.launcherHomeShortcutAddress)
             put("launcherWorkShortcutAddress", s.launcherWorkShortcutAddress)
-            put("launcherMiniMapEnabled", s.launcherMiniMapEnabled)
             put("showClock", s.showClock)
             put("clockPosition", s.clockPosition.name)
             put("clockFloatingX", s.clockFloatingX)
@@ -60,6 +59,7 @@ object NavBackupCodec {
             put("iconPack", s.iconPack.name)
             put("coloredIcons", s.coloredIcons)
             put("dockBounceEnabled", s.dockBounceEnabled)
+            put("showConnectivityShortcuts", s.showConnectivityShortcuts)
             put("quickAppsMode", s.quickAppsMode.name)
             put("recentAppsCount", s.recentAppsCount)
             put("splitPairEnabled", s.splitPairEnabled)
@@ -142,7 +142,6 @@ object NavBackupCodec {
                 launcherWeatherTwoLevel = sObj.optBoolean("launcherWeatherTwoLevel", defaults.launcherWeatherTwoLevel),
                 launcherHomeShortcutAddress = sObj.optString("launcherHomeShortcutAddress", defaults.launcherHomeShortcutAddress),
                 launcherWorkShortcutAddress = sObj.optString("launcherWorkShortcutAddress", defaults.launcherWorkShortcutAddress),
-                launcherMiniMapEnabled = sObj.optBoolean("launcherMiniMapEnabled", defaults.launcherMiniMapEnabled),
                 showClock = sObj.optBoolean("showClock", defaults.showClock),
                 clockPosition = enumOrDefault(sObj.optString("clockPosition"), defaults.clockPosition),
                 clockFloatingX = sObj.optInt("clockFloatingX", defaults.clockFloatingX),
@@ -156,6 +155,7 @@ object NavBackupCodec {
                 iconPack = enumOrDefault(sObj.optString("iconPack"), defaults.iconPack),
                 coloredIcons = sObj.optBoolean("coloredIcons", defaults.coloredIcons),
                 dockBounceEnabled = sObj.optBoolean("dockBounceEnabled", defaults.dockBounceEnabled),
+                showConnectivityShortcuts = sObj.optBoolean("showConnectivityShortcuts", defaults.showConnectivityShortcuts),
                 quickAppsMode = enumOrDefault(sObj.optString("quickAppsMode"), defaults.quickAppsMode),
                 recentAppsCount = sObj.optInt("recentAppsCount", defaults.recentAppsCount),
                 splitPairEnabled = sObj.optBoolean("splitPairEnabled", defaults.splitPairEnabled),

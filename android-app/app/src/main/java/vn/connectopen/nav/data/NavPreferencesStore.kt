@@ -42,7 +42,6 @@ class NavPreferencesStore(private val context: Context) {
         val LAUNCHER_WEATHER_TWO_LEVEL = booleanPreferencesKey("launcher_weather_two_level")
         val LAUNCHER_HOME_SC_ADDR = stringPreferencesKey("launcher_home_sc_addr")
         val LAUNCHER_WORK_SC_ADDR = stringPreferencesKey("launcher_work_sc_addr")
-        val LAUNCHER_MINI_MAP_ENABLED = booleanPreferencesKey("launcher_mini_map_enabled")
         val SHOW_CLOCK = booleanPreferencesKey("show_clock")
         val CLOCK_POSITION = stringPreferencesKey("clock_position")
         val CLOCK_FLOATING_X = intPreferencesKey("clock_floating_x")
@@ -56,6 +55,7 @@ class NavPreferencesStore(private val context: Context) {
         val ICON_PACK = stringPreferencesKey("icon_pack")
         val COLORED_ICONS = booleanPreferencesKey("colored_icons")
         val DOCK_BOUNCE_ENABLED = booleanPreferencesKey("dock_bounce_enabled")
+        val SHOW_CONNECTIVITY_SHORTCUTS = booleanPreferencesKey("show_connectivity_shortcuts")
         val QUICK_APPS_MODE = stringPreferencesKey("quick_apps_mode")
         val RECENT_APPS_COUNT = intPreferencesKey("recent_apps_count")
         val RECENT_APPS_CSV = stringPreferencesKey("recent_apps_csv")
@@ -335,7 +335,6 @@ class NavPreferencesStore(private val context: Context) {
         prefs[Keys.LAUNCHER_WEATHER_TWO_LEVEL] = next.launcherWeatherTwoLevel
         prefs[Keys.LAUNCHER_HOME_SC_ADDR] = next.launcherHomeShortcutAddress
         prefs[Keys.LAUNCHER_WORK_SC_ADDR] = next.launcherWorkShortcutAddress
-        prefs[Keys.LAUNCHER_MINI_MAP_ENABLED] = next.launcherMiniMapEnabled
         prefs[Keys.SHOW_CLOCK] = next.showClock
         prefs[Keys.CLOCK_POSITION] = next.clockPosition.name
         prefs[Keys.CLOCK_FLOATING_X] = next.clockFloatingX
@@ -349,6 +348,7 @@ class NavPreferencesStore(private val context: Context) {
         prefs[Keys.ICON_PACK] = next.iconPack.name
         prefs[Keys.COLORED_ICONS] = next.coloredIcons
         prefs[Keys.DOCK_BOUNCE_ENABLED] = next.dockBounceEnabled
+        prefs[Keys.SHOW_CONNECTIVITY_SHORTCUTS] = next.showConnectivityShortcuts
         prefs[Keys.QUICK_APPS_MODE] = next.quickAppsMode.name
         prefs[Keys.RECENT_APPS_COUNT] = next.recentAppsCount
         prefs[Keys.SPLIT_PAIR_ENABLED] = next.splitPairEnabled
@@ -398,7 +398,6 @@ class NavPreferencesStore(private val context: Context) {
         launcherWeatherTwoLevel = prefs[Keys.LAUNCHER_WEATHER_TWO_LEVEL] ?: true,
         launcherHomeShortcutAddress = prefs[Keys.LAUNCHER_HOME_SC_ADDR].orEmpty(),
         launcherWorkShortcutAddress = prefs[Keys.LAUNCHER_WORK_SC_ADDR].orEmpty(),
-        launcherMiniMapEnabled = prefs[Keys.LAUNCHER_MINI_MAP_ENABLED] ?: false,
         showClock = prefs[Keys.SHOW_CLOCK] ?: true,
         clockPosition = enumOrDefault(prefs[Keys.CLOCK_POSITION], ClockPosition.BOTTOM_RIGHT),
         clockFloatingX = prefs[Keys.CLOCK_FLOATING_X] ?: 60,
@@ -412,6 +411,7 @@ class NavPreferencesStore(private val context: Context) {
         iconPack = enumOrDefault(prefs[Keys.ICON_PACK], NavIconPack.AUTOMOTIVE_PRO),
         coloredIcons = prefs[Keys.COLORED_ICONS] ?: true,
         dockBounceEnabled = prefs[Keys.DOCK_BOUNCE_ENABLED] ?: true,
+        showConnectivityShortcuts = prefs[Keys.SHOW_CONNECTIVITY_SHORTCUTS] ?: true,
         quickAppsMode = enumOrDefault(prefs[Keys.QUICK_APPS_MODE], NavQuickAppsMode.PINNED),
         recentAppsCount = prefs[Keys.RECENT_APPS_COUNT] ?: NavSettings.DEFAULT_RECENT_APPS_COUNT,
         splitPairEnabled = prefs[Keys.SPLIT_PAIR_ENABLED] ?: true,

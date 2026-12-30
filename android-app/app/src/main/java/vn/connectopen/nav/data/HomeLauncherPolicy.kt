@@ -1,6 +1,5 @@
 package vn.connectopen.nav.data
 
-import java.net.URI
 import java.net.URLEncoder
 
 enum class DayPhase {
@@ -247,38 +246,20 @@ object HomeLauncherPolicy {
         return "google.navigation:q=$encoded"
     }
 
-    const val DEFAULT_MINI_MAP_URL = "https://www.google.com/maps"
-
-    private val ALLOWED_MAPS_HOSTS = setOf(
-        "google.com",
-        "www.google.com",
-        "maps.google.com",
-        "m.google.com",
-        "google.com.vn",
-        "www.google.com.vn",
-        "maps.google.com.vn",
-        "maps.app.goo.gl",
-        "goo.gl"
-    )
-
-    fun buildGoogleMapsWebUrl(query: String? = null): String {
-        val clean = query?.trim().orEmpty()
-        if (clean.isEmpty()) return DEFAULT_MINI_MAP_URL
-        val encoded = URLEncoder.encode(clean, "UTF-8")
-        return "https://www.google.com/maps/search/?api=1&query=$encoded"
+    /**
+     * Resolves the horizontal edge margin (dp) reserved for the independent bottom digital clock.
+     * Under PA A, when the clock is hidden on Home (or not positioned at this corner),
+     * the split pairs & favorite apps slide cleanly flush to the far edge (4dp margin).
+     */
+    fun resolveBottomCornerOffsetDp(
+        clockVisibleNow: Boolean,
+        clockAtThisCorner: Boolean,
+        measuredClockWidthDp: Int
+    ): Int {
+        if (!clockVisibleNow || !clockAtThisCorner) return 4
+        val width = if (measuredClockWidthDp > 0) measuredClockWidthDp else 196
+        return width + 6
     }
-
-    fun isAllowedMapsWebUrl(rawUrl: String?): Boolean {
-        if (rawUrl.isNullOrBlank()) return false
-        return runCatching {
-            val uri = URI(rawUrl.trim())
-            if (!uri.scheme.equals("https", ignoreCase = true)) return false
-            val host = uri.host?.lowercase()?.trimEnd('.') ?: return false
-            host in ALLOWED_MAPS_HOSTS || host.endsWith(".google.com") || host.endsWith(".google.com.vn")
-        }.getOrDefault(false)
-    }
-
-    fun isAllowedMapsGeolocationOrigin(origin: String?): Boolean = isAllowedMapsWebUrl(origin)
 
     fun findBestFmPackage(installedPackages: Collection<String>): String? {
         val preferred = listOf("vn.personal.vohradio", "vn.connectopen.fm", "vn.vov.media")

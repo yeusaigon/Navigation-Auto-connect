@@ -322,18 +322,46 @@ fun AnalogCarDialClock(
         cal.get(Calendar.MONTH) + 1
     )
 
+    val glowPulse = if (isActive) {
+        val transition = rememberInfiniteTransition(label = "xl7_glow")
+        val p by transition.animateFloat(
+            initialValue = 0.65f,
+            targetValue = 1.0f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1900, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "xl7_glow_alpha"
+        )
+        p
+    } else {
+        0.85f
+    }
+
     val numPaintCardinal = remember(isDarkDial) {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             textAlign = Paint.Align.CENTER
-            typeface = Typeface.create("sans-serif", Typeface.BOLD)
-            color = if (isDarkDial) android.graphics.Color.WHITE else android.graphics.Color.parseColor("#0F172A")
+            typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
+            color = if (isDarkDial) android.graphics.Color.WHITE else android.graphics.Color.parseColor("#020617")
+            setShadowLayer(
+                if (isDarkDial) 5f else 2f,
+                0f,
+                1f,
+                if (isDarkDial) android.graphics.Color.argb(180, 56, 189, 248) else android.graphics.Color.argb(90, 15, 23, 42)
+            )
         }
     }
     val numPaintNormal = remember(isDarkDial) {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             textAlign = Paint.Align.CENTER
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            color = if (isDarkDial) android.graphics.Color.parseColor("#E2E8F0") else android.graphics.Color.parseColor("#334155")
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            color = if (isDarkDial) android.graphics.Color.parseColor("#F1F5F9") else android.graphics.Color.parseColor("#0F172A")
+            setShadowLayer(
+                if (isDarkDial) 3f else 1f,
+                0f,
+                1f,
+                if (isDarkDial) android.graphics.Color.argb(120, 0, 0, 0) else android.graphics.Color.argb(55, 15, 23, 42)
+            )
         }
     }
     val datePaint = remember(isDarkDial) {
@@ -343,11 +371,12 @@ fun AnalogCarDialClock(
             color = if (isDarkDial) android.graphics.Color.parseColor("#FBBF24") else android.graphics.Color.parseColor("#B45309")
         }
     }
-    val brandPaint = remember(isDarkDial) {
+    val brandGlowPaint = remember(isDarkDial) {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             textAlign = Paint.Align.CENTER
             typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
-            color = if (isDarkDial) android.graphics.Color.parseColor("#38BDF8") else android.graphics.Color.parseColor("#0284C7")
+            letterSpacing = 0.08f
+            color = if (isDarkDial) android.graphics.Color.parseColor("#E0F2FE") else android.graphics.Color.parseColor("#0369A1")
         }
     }
 
@@ -399,10 +428,10 @@ fun AnalogCarDialClock(
             )
         }
 
-        // All 12 inner numerals (1..12)
+        // All 12 inner numerals (1..12) — bold & high-contrast
         val numR = r * 0.72f
-        numPaintCardinal.textSize = r * 0.21f
-        numPaintNormal.textSize = r * 0.175f
+        numPaintCardinal.textSize = r * 0.235f
+        numPaintNormal.textSize = r * 0.195f
         for (num in 1..12) {
             val ang = (num * PI / 6.0) - (PI / 2.0)
             val paint = if (num % 3 == 0) numPaintCardinal else numPaintNormal
@@ -415,14 +444,45 @@ fun AnalogCarDialClock(
             )
         }
 
-        // Subtle "XL7" mark & Date inside dial
-        brandPaint.textSize = r * 0.145f
-        val brandOffset = -(brandPaint.ascent() + brandPaint.descent()) / 2f
-        drawContext.canvas.nativeCanvas.drawText("XL7", c.x, c.y - r * 0.34f + brandOffset, brandPaint)
+        // Luminous glowing "XL7" emblem right in the center of the dial
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = if (isDarkDial) {
+                    listOf(
+                        Color(0xFF38BDF8).copy(alpha = 0.42f * glowPulse),
+                        Color(0xFF0284C7).copy(alpha = 0.14f * glowPulse),
+                        Color.Transparent
+                    )
+                } else {
+                    listOf(
+                        Color(0xFF0EA5E9).copy(alpha = 0.28f * glowPulse),
+                        Color(0xFF38BDF8).copy(alpha = 0.08f * glowPulse),
+                        Color.Transparent
+                    )
+                },
+                center = c,
+                radius = r * 0.42f
+            ),
+            radius = r * 0.42f,
+            center = c
+        )
+        brandGlowPaint.textSize = r * 0.285f
+        brandGlowPaint.setShadowLayer(
+            r * 0.18f * glowPulse,
+            0f,
+            0f,
+            if (isDarkDial) {
+                android.graphics.Color.argb((235 * glowPulse).toInt(), 56, 189, 248)
+            } else {
+                android.graphics.Color.argb((190 * glowPulse).toInt(), 2, 132, 199)
+            }
+        )
+        val brandOffset = -(brandGlowPaint.ascent() + brandGlowPaint.descent()) / 2f
+        drawContext.canvas.nativeCanvas.drawText("XL7", c.x, c.y + brandOffset, brandGlowPaint)
 
-        datePaint.textSize = r * 0.155f
+        datePaint.textSize = r * 0.145f
         val dateOffset = -(datePaint.ascent() + datePaint.descent()) / 2f
-        drawContext.canvas.nativeCanvas.drawText(dateLabel, c.x, c.y + r * 0.36f + dateOffset, datePaint)
+        drawContext.canvas.nativeCanvas.drawText(dateLabel, c.x, c.y + r * 0.43f + dateOffset, datePaint)
 
         // Hands
         fun hand(angleRad: Double, backRatio: Float, frontRatio: Float, strokeRatio: Float, color: Color) {

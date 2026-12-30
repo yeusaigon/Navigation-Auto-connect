@@ -3,12 +3,17 @@ package vn.connectopen.nav.service
 import android.Manifest
 import android.accessibilityservice.AccessibilityService
 import android.annotation.SuppressLint
+import android.bluetooth.BluetoothAdapter
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.wifi.WifiManager
+import android.provider.Settings
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Outline
@@ -127,6 +132,9 @@ class CarNavAccessibilityService : AccessibilityService() {
     private var secondaryLayoutParams: WindowManager.LayoutParams? = null
     private var clockOverlayView: View? = null
     private var clockLayoutParams: WindowManager.LayoutParams? = null
+    private var wifiGlyphView: ConnectivityGlyphView? = null
+    private var btGlyphView: ConnectivityGlyphView? = null
+    private var connectivityReceiverRegistered: Boolean = false
     private var lastMeasuredClockWidthPx: Int = 0
     private var splitDrawerOverlay: View? = null
     private var currentSettings: NavSettings = NavSettings()
@@ -194,6 +202,143 @@ class CarNavAccessibilityService : AccessibilityService() {
         }
     }
 
+    private val connectivityReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            mainHandler.post { updateConnectivityGlyphs() }
+        }
+    }
+
+    private fun registerConnectivityReceiver() {
+        if (connectivityReceiverRegistered) return
+        val filter = IntentFilter().apply {
+            addAction(WifiManager.WIFI_STATE_CHANGED_ACTION)
+            @Suppress("DEPRECATION")
+            addAction(ConnectivityManager.CONNECTIVITY_ACTION)
+            addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
+        }
+        runCatching {
+            registerReceiver(connectivityReceiver, filter)
+            connectivityReceiverRegistered = true
+        }
+    }
+
+    private fun unregisterConnectivityReceiver() {
+        if (!connectivityReceiverRegistered) return
+        runCatching { unregisterReceiver(connectivityReceiver) }
+        connectivityReceiverRegistered = false
+    }
+
+    /** Returns Pair(isWifiConnected, isWifiWarningOrNoInternet) without extra runtime permissions. */
+    private fun readWifiState(): Pair<Boolean, Boolean> {
+        val cm = getSystemService(CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false to false
+        val activeNet = cm.activeNetwork
+        val caps = if (activeNet != null) cm.getNetworkCapabilities(activeNet) else null
+        val onWifi = caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+        val validated = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+        if (onWifi && validated) return true to false
+        if (onWifi) return false to true
+        val wm = applicationContext.getSystemService(WIFI_SERVICE) as? WifiManager
+        val wifiEnabled = runCatching { wm?.isWifiEnabled == true }.getOrDefault(false)
+        return if (wifiEnabled) false to true else false to false
+    }
+
+    /** Uses Settings.Global.BLUETOOTH_ON so zero runtime BLUETOOTH_CONNECT popup is needed. */
+    private fun isBluetoothEnabled(): Boolean = runCatching {
+        Settings.Global.getInt(contentResolver, Settings.Global.BLUETOOTH_ON, 0) != 0
+    }.getOrDefault(false)
+
+    private fun updateConnectivityGlyphs() {
+        val (wifiOk, wifiWarn) = readWifiState()
+        wifiGlyphView?.let { v ->
+            v.isActive = wifiOk
+            v.isWarning = wifiWarn
+        }
+        val btOn = isBluetoothEnabled()
+        btGlyphView?.let { v ->
+            v.isActive = btOn
+            v.isWarning = false
+        }
+    }
+
+    private fun openWifiPanel() {
+        scheduleAutoPeekIfNeeded()
+        val launched = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            runCatching {
+                startActivity(Intent(Settings.Panel.ACTION_WIFI).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }.isSuccess
+        } else false
+        if (!launched) {
+            runCatching {
+                startActivity(Intent(Settings.ACTION_WIFI_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        }
+    }
+
+    private fun openBluetoothSettings() {
+        scheduleAutoPeekIfNeeded()
+        val launched = runCatching {
+            startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.isSuccess
+        if (!launched) {
+            runCatching {
+                startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        }
+    }
+
+    private fun buildConnectivityStrip(settings: NavSettings, breadthPx: Int): View {
+        val (wifiOk, wifiWarn) = readWifiState()
+        val btOn = isBluetoothEnabled()
+        // Slightly larger, bold & easy-to-tap touch targets per user request
+        val btnW = breadthPx + dp(7)
+        val btnH = breadthPx + dp(2)
+        val glyphPx = dp((settings.iconSizeDp + 5).coerceIn(19, 32)).toFloat()
+
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            clipChildren = false
+            clipToPadding = false
+        }
+
+        val wifiBtn = ConnectivityGlyphView(this).apply {
+            kind = ConnectivityGlyphView.Kind.WIFI
+            isActive = wifiOk
+            isWarning = wifiWarn
+            glyphSizePx = glyphPx
+            contentDescription = getString(R.string.cd_wifi_shortcut)
+        }
+        attachInteractiveTouch(
+            targetView = wifiBtn,
+            allowDrag = false,
+            haptic = settings.hapticEnabled,
+            onClick = { openWifiPanel() },
+            onLongClick = { openWifiPanel() }
+        )
+        wifiGlyphView = wifiBtn
+
+        val btBtn = ConnectivityGlyphView(this).apply {
+            kind = ConnectivityGlyphView.Kind.BLUETOOTH
+            isActive = btOn
+            isWarning = false
+            glyphSizePx = glyphPx
+            contentDescription = getString(R.string.cd_bluetooth_shortcut)
+        }
+        attachInteractiveTouch(
+            targetView = btBtn,
+            allowDrag = false,
+            haptic = settings.hapticEnabled,
+            onClick = { openBluetoothSettings() },
+            onLongClick = { openBluetoothSettings() }
+        )
+        btGlyphView = btBtn
+
+        val gap = dp(3)
+        row.addView(wifiBtn, LinearLayout.LayoutParams(btnW, btnH).apply { marginEnd = gap })
+        row.addView(btBtn, LinearLayout.LayoutParams(btnW, btnH))
+        return row
+    }
+
     private val restoreBarRunnable = Runnable {
         tempHidden = false
         renderOverlay(currentSettings)
@@ -217,6 +362,7 @@ class CarNavAccessibilityService : AccessibilityService() {
         NavServiceState.attach(this)
         NavKeepAliveService.start(applicationContext)
         registerTimeTickReceiver()
+        registerConnectivityReceiver()
         syncClockAsync(force = false)
 
         observerJob?.cancel()
@@ -337,6 +483,7 @@ class CarNavAccessibilityService : AccessibilityService() {
 
     override fun onUnbind(intent: Intent?): Boolean {
         unregisterTimeTickReceiver()
+        unregisterConnectivityReceiver()
         unregisterLocationUpdates()
         cancelTimers()
         releaseTts()
@@ -410,6 +557,7 @@ class CarNavAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         unregisterTimeTickReceiver()
+        unregisterConnectivityReceiver()
         unregisterLocationUpdates()
         cancelTimers()
         releaseTts()
@@ -737,7 +885,8 @@ class CarNavAccessibilityService : AccessibilityService() {
         val clockIsBottom = settings.clockPosition == ClockPosition.BOTTOM_LEFT ||
             settings.clockPosition == ClockPosition.BOTTOM_RIGHT
         val hideClockForHome = homeLauncherVisible && settings.hideNavClockOnHome
-        if (settings.showClock && !hideClockForHome && !(shouldHideForKeyboard && clockIsBottom)) {
+        val clockVisibleNow = settings.showClock && !hideClockForHome && !(shouldHideForKeyboard && clockIsBottom)
+        if (clockVisibleNow) {
             val isLight = settings.themeMode == NavThemeMode.LIGHT_DAY
             val isTransparent = settings.isFullyTransparentBar()
             val clockTextColor = if (isLight && !isTransparent) Color.parseColor("#111827") else Color.parseColor("#F8FAFC")
@@ -782,19 +931,24 @@ class CarNavAccessibilityService : AccessibilityService() {
 
         if (useSplitCornerWindows) {
             val (leftCluster, rightCluster) = buildSplitCornerBarViews(settings)
-            val reservedClockPx = if (settings.showClock) {
-                if (lastMeasuredClockWidthPx > 0) lastMeasuredClockWidthPx else dp(196)
+            val measuredClockDp = if (lastMeasuredClockWidthPx > 0) {
+                (lastMeasuredClockWidthPx / resources.displayMetrics.density).toInt()
             } else 0
-            val leftOffsetPx = if (settings.showClock && settings.clockPosition == ClockPosition.BOTTOM_LEFT) {
-                reservedClockPx + dp(6)
-            } else {
-                dp(4)
-            }
-            val rightOffsetPx = if (settings.showClock && settings.clockPosition == ClockPosition.BOTTOM_RIGHT) {
-                reservedClockPx + dp(6)
-            } else {
-                dp(4)
-            }
+            // PA A: When clock is hidden on Home, offset drops to 4dp so split pairs & favorites sit flush right!
+            val leftOffsetPx = dp(
+                vn.connectopen.nav.data.HomeLauncherPolicy.resolveBottomCornerOffsetDp(
+                    clockVisibleNow = clockVisibleNow,
+                    clockAtThisCorner = settings.clockPosition == ClockPosition.BOTTOM_LEFT,
+                    measuredClockWidthDp = measuredClockDp
+                )
+            )
+            val rightOffsetPx = dp(
+                vn.connectopen.nav.data.HomeLauncherPolicy.resolveBottomCornerOffsetDp(
+                    clockVisibleNow = clockVisibleNow,
+                    clockAtThisCorner = settings.clockPosition == ClockPosition.BOTTOM_RIGHT,
+                    measuredClockWidthDp = measuredClockDp
+                )
+            )
             val leftParams = buildCornerBarLayoutParams(settings, Gravity.BOTTOM or Gravity.START, leftOffsetPx)
             val rightParams = buildCornerBarLayoutParams(settings, Gravity.BOTTOM or Gravity.END, rightOffsetPx)
             try {
@@ -835,7 +989,7 @@ class CarNavAccessibilityService : AccessibilityService() {
     }
 
     private fun syncBottomOffsetsForClock(settings: NavSettings) {
-        if (settings.dockEdge != NavDockEdge.BOTTOM || !settings.showClock) return
+        if (settings.dockEdge != NavDockEdge.BOTTOM || clockOverlayView == null) return
         val clockW = lastMeasuredClockWidthPx
         if (clockW <= 0) return
 
@@ -917,6 +1071,8 @@ class CarNavAccessibilityService : AccessibilityService() {
         }
         clockOverlayView = null
         clockLayoutParams = null
+        wifiGlyphView = null
+        btGlyphView = null
         overlayView?.let { existing ->
             runCatching { windowManager.removeViewImmediate(existing) }
         }
@@ -1487,6 +1643,10 @@ class CarNavAccessibilityService : AccessibilityService() {
                     container.addView(quickAppsStrip)
                 }
             }
+            if (!isVertical && settings.showConnectivityShortcuts) {
+                addDivider(container)
+                container.addView(buildConnectivityStrip(settings, breadthPx))
+            }
             if (collapseView != null) {
                 val cSize = dp((settings.barThicknessDp - 2).coerceIn(20, 28))
                 val lp = LinearLayout.LayoutParams(cSize, cSize).apply {
@@ -1703,6 +1863,10 @@ class CarNavAccessibilityService : AccessibilityService() {
             if (quickAppsStrip != null) {
                 rightContainer.addView(quickAppsStrip)
             }
+            if (settings.showConnectivityShortcuts) {
+                if (rightContainer.childCount > 0) addMiniDivider(rightContainer)
+                rightContainer.addView(buildConnectivityStrip(settings, breadthPx))
+            }
         } else {
             // RIGHT_CORNER
             if (settings.showAllAppsButton) {
@@ -1726,6 +1890,10 @@ class CarNavAccessibilityService : AccessibilityService() {
                 addMiniDivider(rightContainer)
             }
             rightContainer.addView(navCluster)
+            if (settings.showConnectivityShortcuts) {
+                addMiniDivider(rightContainer)
+                rightContainer.addView(buildConnectivityStrip(settings, breadthPx))
+            }
         }
 
         if (collapseView != null) {

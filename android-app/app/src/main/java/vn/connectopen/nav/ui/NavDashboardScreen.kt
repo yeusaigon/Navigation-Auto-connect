@@ -9,6 +9,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Schedule
@@ -45,6 +47,7 @@ import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -158,7 +161,6 @@ fun NavDashboardScreen(
     onToggleAllApps: (Boolean) -> Unit,
     onSelectAllAppsBehavior: (NavAllAppsBehavior) -> Unit,
     onToggleLauncherAutoFilter: (Boolean) -> Unit,
-    onToggleLauncherMiniMap: (Boolean) -> Unit,
     onSelectLauncherWallpaperMode: (vn.connectopen.nav.data.WallpaperMode) -> Unit,
     onToggleClock: (Boolean) -> Unit,
     onSelectClockPosition: (ClockPosition) -> Unit,
@@ -178,6 +180,7 @@ fun NavDashboardScreen(
     onSelectIconPack: (NavIconPack) -> Unit,
     onToggleColoredIcons: (Boolean) -> Unit,
     onToggleDockBounce: (Boolean) -> Unit,
+    onToggleConnectivityShortcuts: (Boolean) -> Unit,
     onSelectQuickAppsMode: (NavQuickAppsMode) -> Unit,
     onSelectRecentCount: (Int) -> Unit,
     onPickPinnedApp: (Int, String) -> Unit,
@@ -360,11 +363,11 @@ fun NavDashboardScreen(
                         onToggleAllApps = onToggleAllApps,
                         onSelectAllAppsBehavior = onSelectAllAppsBehavior,
                         onToggleLauncherAutoFilter = onToggleLauncherAutoFilter,
-                        onToggleLauncherMiniMap = onToggleLauncherMiniMap,
                         onSelectLauncherWallpaperMode = onSelectLauncherWallpaperMode,
                         onSelectIconPack = onSelectIconPack,
                         onToggleColoredIcons = onToggleColoredIcons,
                         onToggleDockBounce = onToggleDockBounce,
+                        onToggleConnectivityShortcuts = onToggleConnectivityShortcuts,
                         onSelectQuickAppsMode = onSelectQuickAppsMode,
                         onSelectRecentCount = onSelectRecentCount,
                         onOpenSlotPicker = { pickerSlotIndex = it },
@@ -469,11 +472,11 @@ fun NavDashboardScreen(
                 onToggleAllApps = onToggleAllApps,
                 onSelectAllAppsBehavior = onSelectAllAppsBehavior,
                 onToggleLauncherAutoFilter = onToggleLauncherAutoFilter,
-                onToggleLauncherMiniMap = onToggleLauncherMiniMap,
                 onSelectLauncherWallpaperMode = onSelectLauncherWallpaperMode,
                 onSelectIconPack = onSelectIconPack,
                 onToggleColoredIcons = onToggleColoredIcons,
                 onToggleDockBounce = onToggleDockBounce,
+                onToggleConnectivityShortcuts = onToggleConnectivityShortcuts,
                 onSelectQuickAppsMode = onSelectQuickAppsMode,
                 onSelectRecentCount = onSelectRecentCount,
                 onOpenSlotPicker = { pickerSlotIndex = it },
@@ -773,11 +776,11 @@ private fun ActiveTabDetailPane(
     onToggleAllApps: (Boolean) -> Unit,
     onSelectAllAppsBehavior: (NavAllAppsBehavior) -> Unit,
     onToggleLauncherAutoFilter: (Boolean) -> Unit,
-    onToggleLauncherMiniMap: (Boolean) -> Unit,
     onSelectLauncherWallpaperMode: (vn.connectopen.nav.data.WallpaperMode) -> Unit,
     onSelectIconPack: (NavIconPack) -> Unit,
     onToggleColoredIcons: (Boolean) -> Unit,
     onToggleDockBounce: (Boolean) -> Unit,
+    onToggleConnectivityShortcuts: (Boolean) -> Unit,
     onSelectQuickAppsMode: (NavQuickAppsMode) -> Unit,
     onSelectRecentCount: (Int) -> Unit,
     onOpenSlotPicker: (Int) -> Unit,
@@ -830,7 +833,6 @@ private fun ActiveTabDetailPane(
             onOpenCarLauncher = onOpenCarLauncher,
             onSetDefaultHome = onSetDefaultHome,
             onToggleLauncherAutoFilter = onToggleLauncherAutoFilter,
-            onToggleLauncherMiniMap = onToggleLauncherMiniMap,
             onSelectLauncherWallpaperMode = onSelectLauncherWallpaperMode,
             onSelectDockEdge = onSelectDockEdge,
             onSelectBarAlignment = onSelectBarAlignment,
@@ -850,6 +852,7 @@ private fun ActiveTabDetailPane(
             onSelectIconPack = onSelectIconPack,
             onToggleColoredIcons = onToggleColoredIcons,
             onToggleDockBounce = onToggleDockBounce,
+            onToggleConnectivityShortcuts = onToggleConnectivityShortcuts,
             onSelectQuickAppsMode = onSelectQuickAppsMode,
             onSelectRecentCount = onSelectRecentCount,
             onOpenSlotPicker = onOpenSlotPicker,
@@ -912,7 +915,6 @@ private fun AppearanceTabContent(
     onOpenCarLauncher: () -> Unit,
     onSetDefaultHome: () -> Unit,
     onToggleLauncherAutoFilter: (Boolean) -> Unit,
-    onToggleLauncherMiniMap: (Boolean) -> Unit,
     onSelectLauncherWallpaperMode: (vn.connectopen.nav.data.WallpaperMode) -> Unit,
     onSelectDockEdge: (NavDockEdge) -> Unit,
     onSelectBarAlignment: (NavBarAlignment) -> Unit,
@@ -953,13 +955,6 @@ private fun AppearanceTabContent(
                     subtitle = stringResource(R.string.hint_launcher_auto_filter),
                     checked = settings.launcherAutoFilterCarApps,
                     onCheckedChange = onToggleLauncherAutoFilter
-                )
-                AppleRowDivider()
-                AppleSwitchRow(
-                    title = stringResource(R.string.toggle_launcher_minimap),
-                    subtitle = stringResource(R.string.hint_launcher_minimap),
-                    checked = settings.launcherMiniMapEnabled,
-                    onCheckedChange = onToggleLauncherMiniMap
                 )
                 AppleRowDivider()
                 AppleSegmentedRow(
@@ -1097,6 +1092,7 @@ private fun ButtonsAndAppsTabContent(
     onSelectIconPack: (NavIconPack) -> Unit,
     onToggleColoredIcons: (Boolean) -> Unit,
     onToggleDockBounce: (Boolean) -> Unit,
+    onToggleConnectivityShortcuts: (Boolean) -> Unit,
     onSelectQuickAppsMode: (NavQuickAppsMode) -> Unit,
     onSelectRecentCount: (Int) -> Unit,
     onOpenSlotPicker: (Int) -> Unit,
@@ -1188,6 +1184,13 @@ private fun ButtonsAndAppsTabContent(
                     subtitle = stringResource(R.string.hint_dock_bounce),
                     checked = settings.dockBounceEnabled,
                     onCheckedChange = onToggleDockBounce
+                )
+                AppleRowDivider()
+                AppleSwitchRow(
+                    title = stringResource(R.string.toggle_connectivity_shortcuts),
+                    subtitle = stringResource(R.string.hint_connectivity_shortcuts),
+                    checked = settings.showConnectivityShortcuts,
+                    onCheckedChange = onToggleConnectivityShortcuts
                 )
             }
         }
@@ -2383,6 +2386,10 @@ private fun PreviewNavBar(
                         if (settings.recentAppsCount > 0) Spacer(Modifier.width(5.dp))
                     }
                     if (settings.recentAppsCount > 0) PreviewQuickAppsRow(previewQuickApps, fallbackColors)
+                    if (settings.showConnectivityShortcuts) {
+                        Spacer(Modifier.width(5.dp))
+                        PreviewConnectivityBadges()
+                    }
                 } else if (isFullStrip && settings.barAlignment == NavBarAlignment.CENTER) {
                     if (showSplitBadge && settings.splitPairShortcutPosition == NavSplitPairShortcutPosition.NEAR_QUICK_APPS) {
                         Spacer(Modifier.width(4.dp))
@@ -2418,6 +2425,45 @@ private fun PreviewNavBar(
                     Spacer(Modifier.width(128.dp))
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun PreviewConnectivityBadges() {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(22.dp)
+                .clip(CircleShape)
+                .background(Color(0x99064E3B))
+                .border(1.dp, Color(0xCC34D399), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Wifi,
+                contentDescription = null,
+                tint = Color(0xFF34D399),
+                modifier = Modifier.size(14.dp)
+            )
+        }
+        Box(
+            modifier = Modifier
+                .size(22.dp)
+                .clip(CircleShape)
+                .background(Color(0x990C4A6E))
+                .border(1.dp, Color(0xCC38BDF8), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Bluetooth,
+                contentDescription = null,
+                tint = Color(0xFF38BDF8),
+                modifier = Modifier.size(14.dp)
+            )
         }
     }
 }

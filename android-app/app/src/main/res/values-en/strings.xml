@@ -91,6 +91,10 @@
     <string name="toggle_colored_icons">Vibrant colored keys with crisp black subtitle outline</string>
     <string name="toggle_dock_bounce">MacBook Dock spring bounce &amp; 50/50 pair fan-out</string>
     <string name="hint_dock_bounce">Pops tapped keys upward with a gentle neighbor wave and spreads overlapping split-pair icons apart cleanly.</string>
+    <string name="toggle_connectivity_shortcuts">Vibrant Wi-Fi &amp; Bluetooth shortcuts on bar</string>
+    <string name="hint_connectivity_shortcuts">Slightly larger emerald/blue icons: tap Wi-Fi for quick panel, tap Bluetooth for pairing settings (hidden on narrow side edges).</string>
+    <string name="cd_wifi_shortcut">Quick Wi-Fi</string>
+    <string name="cd_bluetooth_shortcut">Quick Bluetooth</string>
     <string name="section_car_launcher">Integrated Car Launcher</string>
     <string name="launcher_status_default">Active as Default Home Launcher</string>
     <string name="launcher_status_not_default">Not set as Default Home Launcher yet</string>
@@ -298,15 +302,6 @@
     <string name="wp_chip_xl7">XL7</string>
     <string name="wp_chip_universal">Universal</string>
     <string name="wp_chip_system">System</string>
-    <string name="toggle_launcher_minimap">Show Google Maps Mini-Map (WebView)</string>
-    <string name="hint_launcher_minimap">Off by default to save RAM. When enabled, embeds google.com/maps right on Home with expand &amp; native Maps buttons.</string>
-    <string name="launcher_minimap_short">Map</string>
-    <string name="minimap_header_title">Google Maps</string>
-    <string name="minimap_reload">Reload map</string>
-    <string name="minimap_expand">Expand map</string>
-    <string name="minimap_collapse">Collapse map</string>
-    <string name="minimap_open_native">Open native Google Maps</string>
-    <string name="minimap_hide">Hide mini-map</string>
     <string name="wp_mode_custom">Pick from Gallery / USB</string>
     <string name="wp_mode_custom_desc" formatted="false">Shows 100% full image without cropping</string>
     <string name="wp_mode_system">System Wallpaper</string>
