@@ -158,6 +158,8 @@ fun NavDashboardScreen(
     onToggleAllApps: (Boolean) -> Unit,
     onSelectAllAppsBehavior: (NavAllAppsBehavior) -> Unit,
     onToggleLauncherAutoFilter: (Boolean) -> Unit,
+    onToggleLauncherMiniMap: (Boolean) -> Unit,
+    onSelectLauncherWallpaperMode: (vn.connectopen.nav.data.WallpaperMode) -> Unit,
     onToggleClock: (Boolean) -> Unit,
     onSelectClockPosition: (ClockPosition) -> Unit,
     onToggle24HourFormat: (Boolean) -> Unit,
@@ -358,6 +360,8 @@ fun NavDashboardScreen(
                         onToggleAllApps = onToggleAllApps,
                         onSelectAllAppsBehavior = onSelectAllAppsBehavior,
                         onToggleLauncherAutoFilter = onToggleLauncherAutoFilter,
+                        onToggleLauncherMiniMap = onToggleLauncherMiniMap,
+                        onSelectLauncherWallpaperMode = onSelectLauncherWallpaperMode,
                         onSelectIconPack = onSelectIconPack,
                         onToggleColoredIcons = onToggleColoredIcons,
                         onToggleDockBounce = onToggleDockBounce,
@@ -465,6 +469,8 @@ fun NavDashboardScreen(
                 onToggleAllApps = onToggleAllApps,
                 onSelectAllAppsBehavior = onSelectAllAppsBehavior,
                 onToggleLauncherAutoFilter = onToggleLauncherAutoFilter,
+                onToggleLauncherMiniMap = onToggleLauncherMiniMap,
+                onSelectLauncherWallpaperMode = onSelectLauncherWallpaperMode,
                 onSelectIconPack = onSelectIconPack,
                 onToggleColoredIcons = onToggleColoredIcons,
                 onToggleDockBounce = onToggleDockBounce,
@@ -767,6 +773,8 @@ private fun ActiveTabDetailPane(
     onToggleAllApps: (Boolean) -> Unit,
     onSelectAllAppsBehavior: (NavAllAppsBehavior) -> Unit,
     onToggleLauncherAutoFilter: (Boolean) -> Unit,
+    onToggleLauncherMiniMap: (Boolean) -> Unit,
+    onSelectLauncherWallpaperMode: (vn.connectopen.nav.data.WallpaperMode) -> Unit,
     onSelectIconPack: (NavIconPack) -> Unit,
     onToggleColoredIcons: (Boolean) -> Unit,
     onToggleDockBounce: (Boolean) -> Unit,
@@ -822,6 +830,8 @@ private fun ActiveTabDetailPane(
             onOpenCarLauncher = onOpenCarLauncher,
             onSetDefaultHome = onSetDefaultHome,
             onToggleLauncherAutoFilter = onToggleLauncherAutoFilter,
+            onToggleLauncherMiniMap = onToggleLauncherMiniMap,
+            onSelectLauncherWallpaperMode = onSelectLauncherWallpaperMode,
             onSelectDockEdge = onSelectDockEdge,
             onSelectBarAlignment = onSelectBarAlignment,
             onSelectBarStyle = onSelectBarStyle,
@@ -902,6 +912,8 @@ private fun AppearanceTabContent(
     onOpenCarLauncher: () -> Unit,
     onSetDefaultHome: () -> Unit,
     onToggleLauncherAutoFilter: (Boolean) -> Unit,
+    onToggleLauncherMiniMap: (Boolean) -> Unit,
+    onSelectLauncherWallpaperMode: (vn.connectopen.nav.data.WallpaperMode) -> Unit,
     onSelectDockEdge: (NavDockEdge) -> Unit,
     onSelectBarAlignment: (NavBarAlignment) -> Unit,
     onSelectBarStyle: (NavBarStyle) -> Unit,
@@ -941,6 +953,28 @@ private fun AppearanceTabContent(
                     subtitle = stringResource(R.string.hint_launcher_auto_filter),
                     checked = settings.launcherAutoFilterCarApps,
                     onCheckedChange = onToggleLauncherAutoFilter
+                )
+                AppleRowDivider()
+                AppleSwitchRow(
+                    title = stringResource(R.string.toggle_launcher_minimap),
+                    subtitle = stringResource(R.string.hint_launcher_minimap),
+                    checked = settings.launcherMiniMapEnabled,
+                    onCheckedChange = onToggleLauncherMiniMap
+                )
+                AppleRowDivider()
+                AppleSegmentedRow(
+                    title = stringResource(R.string.label_launcher_wallpaper_set),
+                    options = listOf(
+                        vn.connectopen.nav.data.WallpaperMode.DYNAMIC_XL7 to stringResource(R.string.wp_chip_xl7),
+                        vn.connectopen.nav.data.WallpaperMode.DYNAMIC_UNIVERSAL to stringResource(R.string.wp_chip_universal),
+                        vn.connectopen.nav.data.WallpaperMode.SYSTEM_WALLPAPER to stringResource(R.string.wp_chip_system)
+                    ),
+                    selected = if (settings.launcherWallpaperMode == vn.connectopen.nav.data.WallpaperMode.CUSTOM_IMAGE) {
+                        vn.connectopen.nav.data.WallpaperMode.DYNAMIC_UNIVERSAL
+                    } else {
+                        settings.launcherWallpaperMode
+                    },
+                    onSelect = onSelectLauncherWallpaperMode
                 )
             }
         }

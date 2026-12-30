@@ -46,6 +46,7 @@ object NavBackupCodec {
             put("launcherWeatherTwoLevel", s.launcherWeatherTwoLevel)
             put("launcherHomeShortcutAddress", s.launcherHomeShortcutAddress)
             put("launcherWorkShortcutAddress", s.launcherWorkShortcutAddress)
+            put("launcherMiniMapEnabled", s.launcherMiniMapEnabled)
             put("showClock", s.showClock)
             put("clockPosition", s.clockPosition.name)
             put("clockFloatingX", s.clockFloatingX)
@@ -141,6 +142,7 @@ object NavBackupCodec {
                 launcherWeatherTwoLevel = sObj.optBoolean("launcherWeatherTwoLevel", defaults.launcherWeatherTwoLevel),
                 launcherHomeShortcutAddress = sObj.optString("launcherHomeShortcutAddress", defaults.launcherHomeShortcutAddress),
                 launcherWorkShortcutAddress = sObj.optString("launcherWorkShortcutAddress", defaults.launcherWorkShortcutAddress),
+                launcherMiniMapEnabled = sObj.optBoolean("launcherMiniMapEnabled", defaults.launcherMiniMapEnabled),
                 showClock = sObj.optBoolean("showClock", defaults.showClock),
                 clockPosition = enumOrDefault(sObj.optString("clockPosition"), defaults.clockPosition),
                 clockFloatingX = sObj.optInt("clockFloatingX", defaults.clockFloatingX),

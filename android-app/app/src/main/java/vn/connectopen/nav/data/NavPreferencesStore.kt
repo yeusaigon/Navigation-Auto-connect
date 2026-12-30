@@ -42,6 +42,7 @@ class NavPreferencesStore(private val context: Context) {
         val LAUNCHER_WEATHER_TWO_LEVEL = booleanPreferencesKey("launcher_weather_two_level")
         val LAUNCHER_HOME_SC_ADDR = stringPreferencesKey("launcher_home_sc_addr")
         val LAUNCHER_WORK_SC_ADDR = stringPreferencesKey("launcher_work_sc_addr")
+        val LAUNCHER_MINI_MAP_ENABLED = booleanPreferencesKey("launcher_mini_map_enabled")
         val SHOW_CLOCK = booleanPreferencesKey("show_clock")
         val CLOCK_POSITION = stringPreferencesKey("clock_position")
         val CLOCK_FLOATING_X = intPreferencesKey("clock_floating_x")
@@ -334,6 +335,7 @@ class NavPreferencesStore(private val context: Context) {
         prefs[Keys.LAUNCHER_WEATHER_TWO_LEVEL] = next.launcherWeatherTwoLevel
         prefs[Keys.LAUNCHER_HOME_SC_ADDR] = next.launcherHomeShortcutAddress
         prefs[Keys.LAUNCHER_WORK_SC_ADDR] = next.launcherWorkShortcutAddress
+        prefs[Keys.LAUNCHER_MINI_MAP_ENABLED] = next.launcherMiniMapEnabled
         prefs[Keys.SHOW_CLOCK] = next.showClock
         prefs[Keys.CLOCK_POSITION] = next.clockPosition.name
         prefs[Keys.CLOCK_FLOATING_X] = next.clockFloatingX
@@ -396,6 +398,7 @@ class NavPreferencesStore(private val context: Context) {
         launcherWeatherTwoLevel = prefs[Keys.LAUNCHER_WEATHER_TWO_LEVEL] ?: true,
         launcherHomeShortcutAddress = prefs[Keys.LAUNCHER_HOME_SC_ADDR].orEmpty(),
         launcherWorkShortcutAddress = prefs[Keys.LAUNCHER_WORK_SC_ADDR].orEmpty(),
+        launcherMiniMapEnabled = prefs[Keys.LAUNCHER_MINI_MAP_ENABLED] ?: false,
         showClock = prefs[Keys.SHOW_CLOCK] ?: true,
         clockPosition = enumOrDefault(prefs[Keys.CLOCK_POSITION], ClockPosition.BOTTOM_RIGHT),
         clockFloatingX = prefs[Keys.CLOCK_FLOATING_X] ?: 60,

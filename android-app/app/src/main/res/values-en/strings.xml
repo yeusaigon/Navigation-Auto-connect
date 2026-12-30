@@ -292,6 +292,21 @@
     <string name="wp_dialog_title">Choose Home Wallpaper</string>
     <string name="wp_mode_dynamic_xl7">XL7 Dynamic Art (4 phases)</string>
     <string name="wp_mode_dynamic_xl7_desc">Dawn · Noon · Sunset · Starry Night with Sun arc, flying kite &amp; weather FX</string>
+    <string name="wp_mode_universal">Universal Dynamic Art (Any car · 4 phases)</string>
+    <string name="wp_mode_universal_desc">No car name or personal name · Safe-driving motto with Sun arc, kite &amp; weather FX</string>
+    <string name="label_launcher_wallpaper_set">Home wallpaper theme</string>
+    <string name="wp_chip_xl7">XL7</string>
+    <string name="wp_chip_universal">Universal</string>
+    <string name="wp_chip_system">System</string>
+    <string name="toggle_launcher_minimap">Show Google Maps Mini-Map (WebView)</string>
+    <string name="hint_launcher_minimap">Off by default to save RAM. When enabled, embeds google.com/maps right on Home with expand &amp; native Maps buttons.</string>
+    <string name="launcher_minimap_short">Map</string>
+    <string name="minimap_header_title">Google Maps</string>
+    <string name="minimap_reload">Reload map</string>
+    <string name="minimap_expand">Expand map</string>
+    <string name="minimap_collapse">Collapse map</string>
+    <string name="minimap_open_native">Open native Google Maps</string>
+    <string name="minimap_hide">Hide mini-map</string>
     <string name="wp_mode_custom">Pick from Gallery / USB</string>
     <string name="wp_mode_custom_desc" formatted="false">Shows 100% full image without cropping</string>
     <string name="wp_mode_system">System Wallpaper</string>

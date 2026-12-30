@@ -156,6 +156,7 @@ data class NavSettings(
     val launcherWeatherTwoLevel: Boolean = true,
     val launcherHomeShortcutAddress: String = "",
     val launcherWorkShortcutAddress: String = "",
+    val launcherMiniMapEnabled: Boolean = false,
     val showClock: Boolean = true,
     val clockPosition: ClockPosition = ClockPosition.BOTTOM_RIGHT,
     val clockFloatingX: Int = 60,

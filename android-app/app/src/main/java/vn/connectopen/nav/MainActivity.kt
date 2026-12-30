@@ -133,6 +133,8 @@ class MainActivity : ComponentActivity() {
                     onToggleAllApps = { viewModel.setShowAllAppsButton(it) },
                     onSelectAllAppsBehavior = { viewModel.setAllAppsBehavior(it) },
                     onToggleLauncherAutoFilter = { viewModel.setLauncherAutoFilterCarApps(it) },
+                    onToggleLauncherMiniMap = { viewModel.setLauncherMiniMapEnabled(it) },
+                    onSelectLauncherWallpaperMode = { viewModel.setLauncherWallpaperMode(it) },
                     onToggleClock = { viewModel.setShowClock(it) },
                     onSelectClockPosition = { viewModel.setClockPosition(it) },
                     onToggle24HourFormat = { viewModel.setUse24HourFormat(it) },

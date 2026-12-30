@@ -1,5 +1,6 @@
 package vn.connectopen.nav.data
 
+import java.net.URI
 import java.net.URLEncoder
 
 enum class DayPhase {
@@ -19,6 +20,7 @@ enum class WeatherEffect {
 
 enum class WallpaperMode {
     DYNAMIC_XL7,
+    DYNAMIC_UNIVERSAL,
     SYSTEM_WALLPAPER,
     CUSTOM_IMAGE
 }
@@ -244,6 +246,39 @@ object HomeLauncherPolicy {
         val encoded = URLEncoder.encode(clean, "UTF-8")
         return "google.navigation:q=$encoded"
     }
+
+    const val DEFAULT_MINI_MAP_URL = "https://www.google.com/maps"
+
+    private val ALLOWED_MAPS_HOSTS = setOf(
+        "google.com",
+        "www.google.com",
+        "maps.google.com",
+        "m.google.com",
+        "google.com.vn",
+        "www.google.com.vn",
+        "maps.google.com.vn",
+        "maps.app.goo.gl",
+        "goo.gl"
+    )
+
+    fun buildGoogleMapsWebUrl(query: String? = null): String {
+        val clean = query?.trim().orEmpty()
+        if (clean.isEmpty()) return DEFAULT_MINI_MAP_URL
+        val encoded = URLEncoder.encode(clean, "UTF-8")
+        return "https://www.google.com/maps/search/?api=1&query=$encoded"
+    }
+
+    fun isAllowedMapsWebUrl(rawUrl: String?): Boolean {
+        if (rawUrl.isNullOrBlank()) return false
+        return runCatching {
+            val uri = URI(rawUrl.trim())
+            if (!uri.scheme.equals("https", ignoreCase = true)) return false
+            val host = uri.host?.lowercase()?.trimEnd('.') ?: return false
+            host in ALLOWED_MAPS_HOSTS || host.endsWith(".google.com") || host.endsWith(".google.com.vn")
+        }.getOrDefault(false)
+    }
+
+    fun isAllowedMapsGeolocationOrigin(origin: String?): Boolean = isAllowedMapsWebUrl(origin)
 
     fun findBestFmPackage(installedPackages: Collection<String>): String? {
         val preferred = listOf("vn.personal.vohradio", "vn.connectopen.fm", "vn.vov.media")

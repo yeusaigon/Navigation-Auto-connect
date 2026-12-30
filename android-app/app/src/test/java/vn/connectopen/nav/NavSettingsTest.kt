@@ -791,6 +791,50 @@ class NavSettingsTest {
     }
 
     @Test
+    fun `v22 mini-map WebView toggle defaults false, validates Google Maps hosts, and round-trips universal wallpaper`() {
+        assertFalse(NavSettings().launcherMiniMapEnabled)
+        assertEquals(4, vn.connectopen.nav.data.WallpaperMode.entries.size)
+
+        val custom = NavSettings(
+            launcherMiniMapEnabled = true,
+            launcherWallpaperMode = vn.connectopen.nav.data.WallpaperMode.DYNAMIC_UNIVERSAL
+        ).normalized()
+        val json = NavBackupCodec.exportToJson(
+            NavBackupBundle(
+                settings = custom,
+                pinnedApps = emptyList(),
+                pinnedCustomized = false,
+                splitPairs = emptyList(),
+                splitPairsCustomized = false,
+                autoHideApps = emptyList()
+            )
+        )
+        val restored = NavBackupCodec.importFromJson(json)
+        assertEquals(true, restored?.settings?.launcherMiniMapEnabled)
+        assertEquals(
+            vn.connectopen.nav.data.WallpaperMode.DYNAMIC_UNIVERSAL,
+            restored?.settings?.launcherWallpaperMode
+        )
+
+        // Strict HTTPS allowlist prevents http downgrade and prefix-spoof domains
+        assertTrue(vn.connectopen.nav.data.HomeLauncherPolicy.isAllowedMapsWebUrl("https://www.google.com/maps"))
+        assertTrue(vn.connectopen.nav.data.HomeLauncherPolicy.isAllowedMapsWebUrl("https://maps.google.com.vn/maps?q=HCM"))
+        assertTrue(vn.connectopen.nav.data.HomeLauncherPolicy.isAllowedMapsWebUrl("https://maps.app.goo.gl/abc"))
+        assertFalse(vn.connectopen.nav.data.HomeLauncherPolicy.isAllowedMapsWebUrl("http://www.google.com/maps"))
+        assertFalse(vn.connectopen.nav.data.HomeLauncherPolicy.isAllowedMapsWebUrl("https://evilgoogle.com/maps"))
+        assertFalse(vn.connectopen.nav.data.HomeLauncherPolicy.isAllowedMapsWebUrl("javascript:alert(1)"))
+
+        assertEquals(
+            vn.connectopen.nav.data.HomeLauncherPolicy.DEFAULT_MINI_MAP_URL,
+            vn.connectopen.nav.data.HomeLauncherPolicy.buildGoogleMapsWebUrl("   ")
+        )
+        assertTrue(
+            vn.connectopen.nav.data.HomeLauncherPolicy.buildGoogleMapsWebUrl("Bến Thành")
+                .startsWith("https://www.google.com/maps/search/?api=1&query=")
+        )
+    }
+
+    @Test
     fun `slim edge handle applies only when collapsed and docked to an edge`() {
         assertTrue(NavSettings(dockEdge = NavDockEdge.BOTTOM, isCollapsed = true).shouldUseSlimEdgeHandle())
         assertFalse(NavSettings(dockEdge = NavDockEdge.FLOATING, isCollapsed = true).shouldUseSlimEdgeHandle())

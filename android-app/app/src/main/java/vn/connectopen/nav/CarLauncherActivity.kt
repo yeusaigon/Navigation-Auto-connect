@@ -61,6 +61,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EditLocationAlt
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Tune
@@ -130,6 +131,7 @@ import vn.connectopen.nav.data.WeatherEffect
 import vn.connectopen.nav.service.NavServiceState
 import vn.connectopen.nav.ui.AnalogCarDialClock
 import vn.connectopen.nav.ui.HomeDynamicSkyCanvas
+import vn.connectopen.nav.ui.HomeMiniMapWebCard
 import vn.connectopen.nav.ui.theme.CockpitColors
 import vn.connectopen.nav.ui.theme.NavConnectTheme
 import java.util.Calendar
@@ -318,6 +320,7 @@ class CarLauncherActivity : ComponentActivity() {
             var menuTargetApp by remember { mutableStateOf<AppDrawerEntry?>(null) }
             var zinExpanded by remember { mutableStateOf(false) }
             var isEditFilterMode by remember { mutableStateOf(false) }
+            var miniMapExpanded by remember { mutableStateOf(false) }
 
             val skyActive = isResumedState.value && !showDrawerState.value
             val isDarkDial = settings.launcherWallpaperMode == WallpaperMode.SYSTEM_WALLPAPER ||
@@ -366,17 +369,27 @@ class CarLauncherActivity : ComponentActivity() {
                 ) {
                     // 1. Background Wallpaper Layer (100% NO CROP!)
                     when (settings.launcherWallpaperMode) {
-                        WallpaperMode.DYNAMIC_XL7 -> {
+                        WallpaperMode.DYNAMIC_XL7, WallpaperMode.DYNAMIC_UNIVERSAL -> {
+                            val isUniversal = settings.launcherWallpaperMode == WallpaperMode.DYNAMIC_UNIVERSAL
                             Crossfade(
-                                targetState = dayPhase,
+                                targetState = dayPhase to isUniversal,
                                 animationSpec = tween(durationMillis = 800),
-                                label = "xl7_phase_bg"
-                            ) { phase ->
-                                val resId = when (phase) {
-                                    DayPhase.DAWN -> R.drawable.xl7_art_dawn
-                                    DayPhase.NOON -> R.drawable.xl7_art_noon
-                                    DayPhase.SUNSET -> R.drawable.xl7_art_sunset
-                                    DayPhase.NIGHT -> R.drawable.xl7_art_night
+                                label = "dynamic_phase_bg"
+                            ) { (phase, useUniversal) ->
+                                val resId = if (useUniversal) {
+                                    when (phase) {
+                                        DayPhase.DAWN -> R.drawable.universal_art_dawn
+                                        DayPhase.NOON -> R.drawable.universal_art_noon
+                                        DayPhase.SUNSET -> R.drawable.universal_art_sunset
+                                        DayPhase.NIGHT -> R.drawable.universal_art_night
+                                    }
+                                } else {
+                                    when (phase) {
+                                        DayPhase.DAWN -> R.drawable.xl7_art_dawn
+                                        DayPhase.NOON -> R.drawable.xl7_art_noon
+                                        DayPhase.SUNSET -> R.drawable.xl7_art_sunset
+                                        DayPhase.NIGHT -> R.drawable.xl7_art_night
+                                    }
                                 }
                                 Image(
                                     painter = painterResource(resId),
@@ -578,7 +591,41 @@ class CarLauncherActivity : ComponentActivity() {
                             }
                         }
 
-                        // D. Top-right Zin Clean Menu (⋮) or Expanded Edit Controls
+                        // D. Top-right Optional Live Google Maps WebView Mini-Card (0 MB RAM when toggled off!)
+                        if (settings.launcherMiniMapEnabled && !editModeState.value && !showDrawerState.value) {
+                            HomeMiniMapWebCard(
+                                url = HomeLauncherPolicy.DEFAULT_MINI_MAP_URL,
+                                isActive = skyActive,
+                                expanded = miniMapExpanded,
+                                onToggleExpand = { miniMapExpanded = !miniMapExpanded },
+                                onOpenNativeMaps = {
+                                    launchPackage("com.google.android.apps.maps")
+                                },
+                                onHide = {
+                                    miniMapExpanded = false
+                                    scope.launch {
+                                        store.update { it.copy(launcherMiniMapEnabled = false) }
+                                    }
+                                },
+                                modifier = if (miniMapExpanded) {
+                                    Modifier
+                                        .align(Alignment.CenterEnd)
+                                        .padding(top = 36.dp, bottom = 6.dp)
+                                        .fillMaxWidth(0.68f)
+                                        .fillMaxHeight(0.86f)
+                                        .zIndex(9f)
+                                } else {
+                                    Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(top = 38.dp)
+                                        .width(320.dp)
+                                        .height(236.dp)
+                                        .zIndex(8f)
+                                }
+                            )
+                        }
+
+                        // E. Top-right Zin Clean Menu (⋮) or Expanded Edit Controls
                         Row(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
@@ -593,6 +640,17 @@ class CarLauncherActivity : ComponentActivity() {
                                         icon = { Icon(Icons.Rounded.Wallpaper, null, tint = Color.White, modifier = Modifier.size(14.dp)) },
                                         accentColor = Color(0xFF059669),
                                         onClick = { showWallpaperDialog = true }
+                                    )
+                                    LauncherPillButton(
+                                        label = stringResource(R.string.launcher_minimap_short),
+                                        icon = { Icon(Icons.Rounded.Map, null, tint = Color.White, modifier = Modifier.size(14.dp)) },
+                                        accentColor = if (settings.launcherMiniMapEnabled) Color(0xFF0284C7) else null,
+                                        onClick = {
+                                            miniMapExpanded = false
+                                            scope.launch {
+                                                store.update { it.copy(launcherMiniMapEnabled = !it.launcherMiniMapEnabled) }
+                                            }
+                                        }
                                     )
                                     LauncherPillButton(
                                         label = stringResource(R.string.launcher_edit_home_apps),
@@ -776,13 +834,17 @@ class CarLauncherActivity : ComponentActivity() {
                         )
                     }
 
-                    // 7. Wallpaper Chooser Dialog (XL7 Dynamic 4-Phase / Custom 100% No-Crop / System)
+                    // 7. Wallpaper Chooser Dialog (XL7 / Universal 4-Phase / Custom 100% No-Crop / System)
                     if (showWallpaperDialog) {
                         WallpaperModeDialog(
                             currentMode = settings.launcherWallpaperMode,
                             onSelectDynamic = {
                                 showWallpaperDialog = false
                                 scope.launch { store.update { it.copy(launcherWallpaperMode = WallpaperMode.DYNAMIC_XL7) } }
+                            },
+                            onSelectUniversal = {
+                                showWallpaperDialog = false
+                                scope.launch { store.update { it.copy(launcherWallpaperMode = WallpaperMode.DYNAMIC_UNIVERSAL) } }
                             },
                             onPickGallery = {
                                 showWallpaperDialog = false
@@ -1352,6 +1414,7 @@ private fun LauncherPillButton(
 private fun WallpaperModeDialog(
     currentMode: WallpaperMode,
     onSelectDynamic: () -> Unit,
+    onSelectUniversal: () -> Unit,
     onPickGallery: () -> Unit,
     onUseSystem: () -> Unit,
     onDismiss: () -> Unit
@@ -1372,6 +1435,12 @@ private fun WallpaperModeDialog(
                     color = Color.White,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold
+                )
+                WallpaperOptionRow(
+                    title = stringResource(R.string.wp_mode_universal),
+                    subtitle = stringResource(R.string.wp_mode_universal_desc),
+                    selected = currentMode == WallpaperMode.DYNAMIC_UNIVERSAL,
+                    onClick = onSelectUniversal
                 )
                 WallpaperOptionRow(
                     title = stringResource(R.string.wp_mode_dynamic_xl7),

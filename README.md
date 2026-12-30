@@ -2,6 +2,15 @@
 
 Thanh điều hướng buồng lái trong suốt `0%` & **Car Launcher động XL7** dành cho **đầu màn hình Android trên xe hơi**, thuộc hệ sinh thái **Connect Open** (`Phan Minh Trí`).
 
+## Tính năng nổi bật (`v22` — Build 22)
+- **Mini-Map Google Maps (`WebView`) tùy chọn ngay trên Trang chủ:**
+  - Mặc định tắt (`0 MB` RAM khi không dùng); bật/tắt trong **Cài đặt → Thanh & Vị trí → Car Launcher** hoặc nút **`Bản đồ`** trong chế độ **`Sửa`**.
+  - Hiển thị khung `google.com/maps` góc trên phải kèm nút **Tải lại**, **Phóng to/Thu nhỏ**, **Mở app Google Maps gốc** (dẫn đường giọng nói native) và **Ẩn**; tự hủy sạch `WebView` khi tắt hoặc rời Trang chủ.
+  - Gia cố an ninh `WebView`: khóa HTTPS allowlist cho Google Maps, chặn `mixedContent`, tắt truy cập tệp cục bộ và chỉ cấp quyền vị trí khi đã có quyền GPS.
+- **Bộ 4 hình nền động chung (`Vạn dặm bình an` — không tên xe, không tên riêng):**
+  - Bổ sung 4 ảnh WebP `1280×720` (`universal_art_{dawn,noon,sunset,night}.webp`, tổng `~69 KB`) phù hợp mọi dòng xe, giữ nguyên hiệu ứng Mặt trời, diều bay và thời tiết động.
+  - Chuyển nhanh giữa **`XL7` / `Chung` / `Hệ thống`** trong **Cài đặt** hoặc hộp thoại **`Hình nền`** trên Trang chủ (lưu đồng bộ vào file sao lưu `.json`).
+
 ## Tính năng nổi bật (`v21` — Build 21)
 - **Hình nền động 4 khung giờ `XE XL7 · MINH TRÍ` (tỷ lệ `16:9` dùng 100% không crop):**
   - Tự động chuyển mượt giữa **Bình minh (`05:00–08:29`) · Ban trưa (`08:30–16:29`) · Hoàng hôn (`16:30–18:59`) · Đêm sao trăng lưỡi liềm (`19:00–04:59`)** với typography nghệ thuật thả nổi không hộp trắng; 4 ảnh WebP chỉ tốn `~69 KB` trong APK.

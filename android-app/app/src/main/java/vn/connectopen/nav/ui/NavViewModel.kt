@@ -437,6 +437,9 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
     fun setShowAllAppsButton(show: Boolean) = update { it.copy(showAllAppsButton = show) }
     fun setAllAppsBehavior(behavior: NavAllAppsBehavior) = update { it.copy(allAppsBehavior = behavior) }
     fun setLauncherAutoFilterCarApps(enabled: Boolean) = update { it.copy(launcherAutoFilterCarApps = enabled) }
+    fun setLauncherMiniMapEnabled(enabled: Boolean) = update { it.copy(launcherMiniMapEnabled = enabled) }
+    fun setLauncherWallpaperMode(mode: vn.connectopen.nav.data.WallpaperMode) =
+        update { it.copy(launcherWallpaperMode = mode) }
     fun setShowClock(show: Boolean) = update { it.copy(showClock = show) }
     fun setClockPosition(position: ClockPosition) = update { it.copy(clockPosition = position) }
     fun setTopBannerMode(mode: TopBannerMode) = update { it.copy(topBannerMode = mode) }

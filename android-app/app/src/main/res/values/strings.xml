@@ -292,6 +292,21 @@
     <string name="wp_dialog_title">Chọn hình nền Trang chủ</string>
     <string name="wp_mode_dynamic_xl7">Hình nền động XL7 (4 buổi)</string>
     <string name="wp_mode_dynamic_xl7_desc">Tự đổi Bình minh · Trưa · Hoàng hôn · Đêm sao kèm Mặt trời, diều bay &amp; thời tiết</string>
+    <string name="wp_mode_universal">Hình nền động chung (Mọi xe · 4 buổi)</string>
+    <string name="wp_mode_universal_desc">Không tên xe, không tên riêng · Vạn dặm bình an kèm Mặt trời, diều bay &amp; thời tiết</string>
+    <string name="label_launcher_wallpaper_set">Bộ hình nền Trang chủ</string>
+    <string name="wp_chip_xl7">XL7</string>
+    <string name="wp_chip_universal">Chung</string>
+    <string name="wp_chip_system">Hệ thống</string>
+    <string name="toggle_launcher_minimap">Hiện bản đồ mini Google Maps (WebView)</string>
+    <string name="hint_launcher_minimap">Mặc định tắt để tiết kiệm RAM. Khi bật sẽ hiện khung web google.com/maps ngay trên Trang chủ kèm nút phóng to và mở app gốc.</string>
+    <string name="launcher_minimap_short">Bản đồ</string>
+    <string name="minimap_header_title">Google Maps</string>
+    <string name="minimap_reload">Tải lại bản đồ</string>
+    <string name="minimap_expand">Phóng to bản đồ</string>
+    <string name="minimap_collapse">Thu nhỏ bản đồ</string>
+    <string name="minimap_open_native">Mở app Google Maps</string>
+    <string name="minimap_hide">Ẩn bản đồ mini</string>
     <string name="wp_mode_custom">Chọn ảnh từ Thư viện / USB</string>
     <string name="wp_mode_custom_desc" formatted="false">Hiển thị toàn bộ ảnh 100% không crop</string>
     <string name="wp_mode_system">Hình nền gốc của đầu Android</string>
