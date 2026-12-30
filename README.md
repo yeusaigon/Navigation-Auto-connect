@@ -2,6 +2,12 @@
 
 Thanh điều hướng buồng lái trong suốt `0%` & **Car Launcher động XL7** dành cho **đầu màn hình Android trên xe hơi**, thuộc hệ sinh thái **Connect Open** (`Phan Minh Trí`).
 
+## Tính năng nổi bật (`v25` — Build 25)
+- **Chỉ giữ 1 nút `Wi-Fi` nổi bật & Popup gọn cao góc trên phải:**
+  - Bỏ nút Bluetooth cho gọn gàng, giữ **1 nút Wi-Fi xanh ngọc lớn** dễ bấm.
+  - Thay bảng `Settings.Panel` dài dưới đáy bằng **Popup `Wi-Fi` gọn (`300dp`, neo cao ở góc trên bên phải)** hoàn toàn không bị thanh điều hướng che.
+  - Hiển thị **SSID đang kết nối**, nút **Bật/Tắt Wi-Fi** (gạt trực tiếp trên Android 8–9; mở Cài đặt gọn trên Android 10+ theo giới hạn hệ điều hành) và **danh sách Wi-Fi xung quanh** để chạm kết nối ngay (có ô nhập mật khẩu trực tiếp trong popup + nút mở Cài đặt Wi-Fi đầy đủ).
+
 ## Tính năng nổi bật (`v24` — Build 24)
 - **Lời chào khởi hành ấm áp (`welcome_drive.mp3`, 100% offline, ~101 KB):**
   - Sau khi khởi động đầu xe **`30 giây`** (tùy chỉnh `15s / 30s / 45s / 60s`), tự phát **tiếng chime mở đầu + nhạc nền piano nhẹ + giọng nam Việt ấm áp**: *"Chào mừng lên xe! Mời mọi người thắt dây an toàn. Chúc hành trình thật vui và bình an."*

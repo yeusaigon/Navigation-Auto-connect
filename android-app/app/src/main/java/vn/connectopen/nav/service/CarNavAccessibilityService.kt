@@ -3,7 +3,6 @@ package vn.connectopen.nav.service
 import android.Manifest
 import android.accessibilityservice.AccessibilityService
 import android.annotation.SuppressLint
-import android.bluetooth.BluetoothAdapter
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
@@ -12,8 +11,12 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.wifi.ScanResult
 import android.net.wifi.WifiManager
+import android.net.wifi.WifiNetworkSuggestion
 import android.provider.Settings
+import android.text.InputType
+import android.widget.EditText
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Outline
@@ -133,7 +136,12 @@ class CarNavAccessibilityService : AccessibilityService() {
     private var clockOverlayView: View? = null
     private var clockLayoutParams: WindowManager.LayoutParams? = null
     private var wifiGlyphView: ConnectivityGlyphView? = null
-    private var btGlyphView: ConnectivityGlyphView? = null
+    private var wifiPopupOverlay: View? = null
+    private var wifiPopupListContainer: LinearLayout? = null
+    private var wifiPopupStatusText: TextView? = null
+    private var wifiPopupToggleBtn: TextView? = null
+    private var wifiPopupPasswordTargetSsid: String? = null
+    private var wifiPopupPasswordTargetSecured: Boolean = false
     private var connectivityReceiverRegistered: Boolean = false
     private var lastMeasuredClockWidthPx: Int = 0
     private var splitDrawerOverlay: View? = null
@@ -206,7 +214,12 @@ class CarNavAccessibilityService : AccessibilityService() {
 
     private val connectivityReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            mainHandler.post { updateConnectivityGlyphs() }
+            mainHandler.post {
+                updateConnectivityGlyphs()
+                if (wifiPopupOverlay != null) {
+                    refreshWifiPopupContent()
+                }
+            }
         }
     }
 
@@ -214,9 +227,9 @@ class CarNavAccessibilityService : AccessibilityService() {
         if (connectivityReceiverRegistered) return
         val filter = IntentFilter().apply {
             addAction(WifiManager.WIFI_STATE_CHANGED_ACTION)
+            addAction(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION)
             @Suppress("DEPRECATION")
             addAction(ConnectivityManager.CONNECTIVITY_ACTION)
-            addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
         }
         runCatching {
             registerReceiver(connectivityReceiver, filter)
@@ -244,10 +257,13 @@ class CarNavAccessibilityService : AccessibilityService() {
         return if (wifiEnabled) false to true else false to false
     }
 
-    /** Uses Settings.Global.BLUETOOTH_ON so zero runtime BLUETOOTH_CONNECT popup is needed. */
-    private fun isBluetoothEnabled(): Boolean = runCatching {
-        Settings.Global.getInt(contentResolver, Settings.Global.BLUETOOTH_ON, 0) != 0
-    }.getOrDefault(false)
+    @Suppress("DEPRECATION")
+    private fun readCurrentWifiSsid(): String? {
+        val wm = applicationContext.getSystemService(WIFI_SERVICE) as? WifiManager ?: return null
+        val raw = runCatching { wm.connectionInfo?.ssid }.getOrNull()?.trim().orEmpty()
+        if (raw.isEmpty() || raw == "<unknown ssid>" || raw == "0x") return null
+        return raw.removePrefix("\"").removeSuffix("\"")
+    }
 
     private fun updateConnectivityGlyphs() {
         val (wifiOk, wifiWarn) = readWifiState()
@@ -255,44 +271,488 @@ class CarNavAccessibilityService : AccessibilityService() {
             v.isActive = wifiOk
             v.isWarning = wifiWarn
         }
-        val btOn = isBluetoothEnabled()
-        btGlyphView?.let { v ->
-            v.isActive = btOn
-            v.isWarning = false
+    }
+
+    private fun dismissWifiPopup() {
+        wifiPopupOverlay?.let { existing ->
+            runCatching { windowManager.removeViewImmediate(existing) }
+        }
+        wifiPopupOverlay = null
+        wifiPopupListContainer = null
+        wifiPopupStatusText = null
+        wifiPopupToggleBtn = null
+        wifiPopupPasswordTargetSsid = null
+    }
+
+    private fun toggleWifiPopup() {
+        scheduleAutoPeekIfNeeded()
+        if (wifiPopupOverlay != null) {
+            dismissWifiPopup()
+            return
+        }
+        dismissSplitPairDrawer()
+        showWifiPopupTopRight()
+    }
+
+    private fun openFullWifiSettings() {
+        dismissWifiPopup()
+        runCatching {
+            startActivity(Intent(Settings.ACTION_WIFI_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     }
 
-    private fun openWifiPanel() {
-        scheduleAutoPeekIfNeeded()
-        val launched = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            runCatching {
-                startActivity(Intent(Settings.Panel.ACTION_WIFI).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            }.isSuccess
-        } else false
-        if (!launched) {
-            runCatching {
-                startActivity(Intent(Settings.ACTION_WIFI_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            }
+    @Suppress("DEPRECATION")
+    private fun handleWifiToggleButton() {
+        val wm = applicationContext.getSystemService(WIFI_SERVICE) as? WifiManager ?: return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            val next = !runCatching { wm.isWifiEnabled }.getOrDefault(false)
+            runCatching { wm.isWifiEnabled = next }
+            if (next) runCatching { wm.startScan() }
+            mainHandler.postDelayed({
+                updateConnectivityGlyphs()
+                refreshWifiPopupContent()
+            }, 600L)
+        } else {
+            // Android 10+ prohibits regular APKs from silently toggling the system Wi-Fi radio.
+            openFullWifiSettings()
         }
     }
 
-    private fun openBluetoothSettings() {
-        scheduleAutoPeekIfNeeded()
-        val launched = runCatching {
-            startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }.isSuccess
-        if (!launched) {
-            runCatching {
-                startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    private fun hasFineLocation(): Boolean =
+        ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    private fun isSecuredScanResult(res: ScanResult): Boolean {
+        val caps = res.capabilities.orEmpty().uppercase()
+        return caps.contains("WPA") || caps.contains("WEP") || caps.contains("EAP") || caps.contains("SAE")
+    }
+
+    @Suppress("DEPRECATION")
+    private fun connectToWifiNetwork(ssid: String, secured: Boolean, password: String?) {
+        val wm = applicationContext.getSystemService(WIFI_SERVICE) as? WifiManager ?: return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            val savedId = try {
+                if (hasFineLocation()) {
+                    wm.configuredNetworks?.firstOrNull {
+                        it.SSID?.removePrefix("\"")?.removeSuffix("\"") == ssid
+                    }?.networkId
+                } else null
+            } catch (_: SecurityException) {
+                null
             }
+            if (savedId != null && savedId != -1) {
+                runCatching {
+                    wm.isWifiEnabled = true
+                    wm.disconnect()
+                    wm.enableNetwork(savedId, true)
+                    wm.reconnect()
+                }
+                Toast.makeText(this, getString(R.string.wifi_connecting_toast, ssid), Toast.LENGTH_SHORT).show()
+                dismissWifiPopup()
+                return
+            }
+            openFullWifiSettings()
+            return
+        }
+
+        if (secured && password.isNullOrBlank()) {
+            wifiPopupPasswordTargetSsid = ssid
+            wifiPopupPasswordTargetSecured = true
+            refreshWifiPopupContent()
+            return
+        }
+
+        val ok = runCatching {
+            val builder = WifiNetworkSuggestion.Builder().setSsid(ssid)
+            if (secured && !password.isNullOrBlank()) {
+                builder.setWpa2Passphrase(password)
+            }
+            val status = wm.addNetworkSuggestions(listOf(builder.build()))
+            status == WifiManager.STATUS_NETWORK_SUGGESTIONS_SUCCESS
+        }.getOrDefault(false)
+
+        if (ok) {
+            Toast.makeText(this, getString(R.string.wifi_suggested_toast, ssid), Toast.LENGTH_LONG).show()
+            wifiPopupPasswordTargetSsid = null
+            dismissWifiPopup()
+        } else {
+            openFullWifiSettings()
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun showWifiPopupTopRight() {
+        val wm = applicationContext.getSystemService(WIFI_SERVICE) as? WifiManager
+        runCatching { wm?.startScan() }
+
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#F20F172A"))
+                cornerRadius = dp(20).toFloat()
+                setStroke(dp(1), Color.parseColor("#5594A3B8"))
+            }
+        }
+
+        // 1. Header: Wi-Fi title + status + Refresh + Close
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val titleCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        titleCol.addView(TextView(this).apply {
+            text = getString(R.string.wifi_popup_title)
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
+        })
+        val statusTv = TextView(this).apply {
+            setTextColor(Color.parseColor("#94A3B8"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+        }
+        wifiPopupStatusText = statusTv
+        titleCol.addView(statusTv)
+        header.addView(titleCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+
+        val refreshBtn = TextView(this).apply {
+            text = "↻"
+            gravity = Gravity.CENTER
+            setTextColor(Color.parseColor("#7DD3FC"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor("#2A38BDF8"))
+            }
+            setOnClickListener {
+                runCatching { wm?.startScan() }
+                refreshWifiPopupContent()
+            }
+        }
+        header.addView(refreshBtn, LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginEnd = dp(6) })
+
+        val closeBtn = TextView(this).apply {
+            text = "✕"
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor("#33FFFFFF"))
+            }
+            setOnClickListener { dismissWifiPopup() }
+        }
+        header.addView(closeBtn, LinearLayout.LayoutParams(dp(34), dp(34)))
+        card.addView(header)
+
+        // 2. Simple Wi-Fi On/Off button
+        val toggleBtn = TextView(this).apply {
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            setPadding(dp(12), dp(9), dp(12), dp(9))
+            setOnClickListener { handleWifiToggleButton() }
+        }
+        wifiPopupToggleBtn = toggleBtn
+        card.addView(toggleBtn, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply {
+            topMargin = dp(8)
+            bottomMargin = dp(6)
+        })
+
+        // 3. Scrollable list of nearby Wi-Fi networks
+        val listContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        wifiPopupListContainer = listContainer
+        val scroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = true
+            addView(listContainer)
+        }
+        card.addView(scroll, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            dp(220)
+        ))
+
+        // 4. Footer button to open full system Wi-Fi settings
+        val footerBtn = TextView(this).apply {
+            text = getString(R.string.wifi_open_full_settings)
+            gravity = Gravity.CENTER
+            setTextColor(Color.parseColor("#7DD3FC"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            setPadding(dp(8), dp(8), dp(8), dp(6))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#1A38BDF8"))
+                cornerRadius = dp(12).toFloat()
+            }
+            setOnClickListener { openFullWifiSettings() }
+        }
+        card.addView(footerBtn, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(6) })
+
+        card.setOnTouchListener { _, event ->
+            if (event.action == MotionEvent.ACTION_OUTSIDE) {
+                dismissWifiPopup()
+                true
+            } else {
+                false
+            }
+        }
+
+        // Anchored HIGH at TOP-RIGHT corner so it never collides with bottom navigation bar!
+        val params = WindowManager.LayoutParams(
+            dp(300),
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.END
+            x = dp(12)
+            y = dp(14)
+        }
+
+        runCatching {
+            windowManager.addView(card, params)
+            wifiPopupOverlay = card
+            refreshWifiPopupContent()
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun refreshWifiPopupContent() {
+        val list = wifiPopupListContainer ?: return
+        val statusTv = wifiPopupStatusText ?: return
+        val toggleBtn = wifiPopupToggleBtn ?: return
+        val wm = applicationContext.getSystemService(WIFI_SERVICE) as? WifiManager
+
+        val isEnabled = runCatching { wm?.isWifiEnabled == true }.getOrDefault(false)
+        val (wifiOk, _) = readWifiState()
+        val connectedSsid = if (isEnabled) readCurrentWifiSsid() else null
+
+        statusTv.text = when {
+            !isEnabled -> getString(R.string.wifi_state_off)
+            connectedSsid != null -> getString(R.string.wifi_state_connected, connectedSsid)
+            wifiOk -> getString(R.string.wifi_state_connected_generic)
+            else -> getString(R.string.wifi_state_on_idle)
+        }
+        statusTv.setTextColor(
+            when {
+                wifiOk || connectedSsid != null -> Color.parseColor("#34D399")
+                isEnabled -> Color.parseColor("#FBBF24")
+                else -> Color.parseColor("#94A3B8")
+            }
+        )
+
+        toggleBtn.text = when {
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.Q && isEnabled -> getString(R.string.wifi_btn_turn_off)
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.Q -> getString(R.string.wifi_btn_turn_on)
+            isEnabled -> getString(R.string.wifi_btn_manage_on)
+            else -> getString(R.string.wifi_btn_manage_off)
+        }
+        toggleBtn.background = GradientDrawable().apply {
+            setColor(
+                when {
+                    isEnabled -> Color.parseColor("#CC059669")
+                    else -> Color.parseColor("#CC334155")
+                }
+            )
+            cornerRadius = dp(12).toFloat()
+        }
+
+        list.removeAllViews()
+
+        if (!isEnabled) {
+            list.addView(TextView(this).apply {
+                text = getString(R.string.wifi_off_hint)
+                setTextColor(Color.parseColor("#CBD5E1"))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                setPadding(dp(8), dp(14), dp(8), dp(14))
+                gravity = Gravity.CENTER
+            })
+            return
+        }
+
+        val pwdTarget = wifiPopupPasswordTargetSsid
+        if (pwdTarget != null) {
+            val pwdBox = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(10), dp(10), dp(10), dp(10))
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor("#2A1E293B"))
+                    cornerRadius = dp(12).toFloat()
+                    setStroke(dp(1), Color.parseColor("#5538BDF8"))
+                }
+            }
+            pwdBox.addView(TextView(this).apply {
+                text = getString(R.string.wifi_password_prompt, pwdTarget)
+                setTextColor(Color.WHITE)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            })
+            val edit = EditText(this).apply {
+                hint = getString(R.string.wifi_password_hint)
+                setTextColor(Color.WHITE)
+                setHintTextColor(Color.parseColor("#94A3B8"))
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                isSingleLine = true
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+            }
+            pwdBox.addView(edit, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(4) })
+
+            val btnRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.END
+            }
+            val cancelBtn = TextView(this).apply {
+                text = getString(R.string.btn_update_later)
+                setTextColor(Color.parseColor("#CBD5E1"))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                setOnClickListener {
+                    wifiPopupPasswordTargetSsid = null
+                    refreshWifiPopupContent()
+                }
+            }
+            val joinBtn = TextView(this).apply {
+                text = getString(R.string.wifi_btn_connect)
+                setTextColor(Color.WHITE)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                typeface = Typeface.create("sans-serif", Typeface.BOLD)
+                setPadding(dp(14), dp(8), dp(14), dp(8))
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor("#0284C7"))
+                    cornerRadius = dp(10).toFloat()
+                }
+                setOnClickListener {
+                    val pass = edit.text?.toString().orEmpty()
+                    if (pass.isNotBlank()) {
+                        connectToWifiNetwork(pwdTarget, wifiPopupPasswordTargetSecured, pass)
+                    }
+                }
+            }
+            btnRow.addView(cancelBtn)
+            btnRow.addView(joinBtn)
+            pwdBox.addView(btnRow, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(6) })
+            list.addView(pwdBox)
+            return
+        }
+
+        if (!hasFineLocation()) {
+            list.addView(TextView(this).apply {
+                text = getString(R.string.wifi_needs_location_scan)
+                setTextColor(Color.parseColor("#FBBF24"))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setPadding(dp(8), dp(12), dp(8), dp(12))
+                gravity = Gravity.CENTER
+            })
+            return
+        }
+
+        val networks = try {
+            wm?.scanResults
+                .orEmpty()
+                .filter { !it.SSID.isNullOrBlank() }
+                .groupBy { it.SSID }
+                .map { (_, items) -> items.maxByOrNull { it.level }!! }
+                .sortedWith(
+                    compareByDescending<ScanResult> { it.SSID == connectedSsid }
+                        .thenByDescending { it.level }
+                )
+        } catch (_: SecurityException) {
+            emptyList()
+        }
+
+        if (networks.isEmpty()) {
+            list.addView(TextView(this).apply {
+                text = getString(R.string.wifi_empty_scan)
+                setTextColor(Color.parseColor("#94A3B8"))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setPadding(dp(8), dp(14), dp(8), dp(14))
+                gravity = Gravity.CENTER
+            })
+            return
+        }
+
+        networks.forEach { sr ->
+            val isConnectedHere = sr.SSID == connectedSsid
+            val secured = isSecuredScanResult(sr)
+            val signalDots = when {
+                sr.level >= -60 -> "▂▄▆█"
+                sr.level >= -72 -> "▂▄▆"
+                sr.level >= -82 -> "▂▄"
+                else -> "▂"
+            }
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(10), dp(10), dp(10), dp(10))
+                background = GradientDrawable().apply {
+                    setColor(if (isConnectedHere) Color.parseColor("#33059669") else Color.parseColor("#18FFFFFF"))
+                    cornerRadius = dp(12).toFloat()
+                    if (isConnectedHere) setStroke(dp(1), Color.parseColor("#AA34D399"))
+                }
+                setOnClickListener {
+                    if (isConnectedHere) {
+                        dismissWifiPopup()
+                    } else {
+                        connectToWifiNetwork(sr.SSID, secured, password = null)
+                    }
+                }
+            }
+            val infoCol = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+            }
+            infoCol.addView(TextView(this).apply {
+                text = sr.SSID
+                setTextColor(if (isConnectedHere) Color.parseColor("#34D399") else Color.WHITE)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+                typeface = Typeface.create("sans-serif", Typeface.BOLD)
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            })
+            infoCol.addView(TextView(this).apply {
+                text = buildString {
+                    if (isConnectedHere) append(getString(R.string.wifi_connected_tag)).append(" · ")
+                    append(signalDots)
+                    if (secured) append(" · 🔒")
+                }
+                setTextColor(if (isConnectedHere) Color.parseColor("#6EE7B7") else Color.parseColor("#94A3B8"))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            })
+            row.addView(infoCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(TextView(this).apply {
+                text = if (isConnectedHere) "✓" else "›"
+                setTextColor(if (isConnectedHere) Color.parseColor("#34D399") else Color.parseColor("#7DD3FC"))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+                typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            })
+            list.addView(row, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(5) })
         }
     }
 
     private fun buildConnectivityStrip(settings: NavSettings, breadthPx: Int): View {
         val (wifiOk, wifiWarn) = readWifiState()
-        val btOn = isBluetoothEnabled()
-        // Slightly larger, bold & easy-to-tap touch targets per user request
-        val btnW = breadthPx + dp(7)
+        // Single bold, easy-to-tap Wi-Fi button (Bluetooth removed per user request)
+        val btnW = breadthPx + dp(8)
         val btnH = breadthPx + dp(2)
         val glyphPx = dp((settings.iconSizeDp + 5).coerceIn(19, 32)).toFloat()
 
@@ -314,30 +774,12 @@ class CarNavAccessibilityService : AccessibilityService() {
             targetView = wifiBtn,
             allowDrag = false,
             haptic = settings.hapticEnabled,
-            onClick = { openWifiPanel() },
-            onLongClick = { openWifiPanel() }
+            onClick = { toggleWifiPopup() },
+            onLongClick = { openFullWifiSettings() }
         )
         wifiGlyphView = wifiBtn
 
-        val btBtn = ConnectivityGlyphView(this).apply {
-            kind = ConnectivityGlyphView.Kind.BLUETOOTH
-            isActive = btOn
-            isWarning = false
-            glyphSizePx = glyphPx
-            contentDescription = getString(R.string.cd_bluetooth_shortcut)
-        }
-        attachInteractiveTouch(
-            targetView = btBtn,
-            allowDrag = false,
-            haptic = settings.hapticEnabled,
-            onClick = { openBluetoothSettings() },
-            onLongClick = { openBluetoothSettings() }
-        )
-        btGlyphView = btBtn
-
-        val gap = dp(3)
-        row.addView(wifiBtn, LinearLayout.LayoutParams(btnW, btnH).apply { marginEnd = gap })
-        row.addView(btBtn, LinearLayout.LayoutParams(btnW, btnH))
+        row.addView(wifiBtn, LinearLayout.LayoutParams(btnW, btnH))
         return row
     }
 
@@ -1106,7 +1548,7 @@ class CarNavAccessibilityService : AccessibilityService() {
         clockOverlayView = null
         clockLayoutParams = null
         wifiGlyphView = null
-        btGlyphView = null
+        dismissWifiPopup()
         overlayView?.let { existing ->
             runCatching { windowManager.removeViewImmediate(existing) }
         }
