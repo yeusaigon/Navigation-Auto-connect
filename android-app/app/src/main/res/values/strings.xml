@@ -104,7 +104,10 @@
     <string name="wifi_btn_manage_on">Bật / Tắt Wi-Fi (Mở cài đặt)</string>
     <string name="wifi_btn_manage_off">Bật Wi-Fi (Mở cài đặt)</string>
     <string name="wifi_off_hint">Wi-Fi đang tắt. Bấm nút trên để bật lại.</string>
-    <string name="wifi_needs_location_scan">Cấp quyền Vị trí trong Cài đặt để hiện danh sách Wi-Fi xung quanh.</string>
+    <string name="wifi_needs_precise_location">Android yêu cầu bật “Vị trí chính xác” cho Nav Connect để hiện danh sách Wi-Fi xung quanh.</string>
+    <string name="wifi_btn_open_app_perm">Mở quyền Vị trí chính xác</string>
+    <string name="wifi_needs_system_location">Công tắc Vị trí (GPS) của đầu xe đang tắt nên Android ẩn danh sách Wi-Fi.</string>
+    <string name="wifi_btn_open_gps">Bật Vị trí (GPS) đầu xe</string>
     <string name="wifi_empty_scan">Đang quét danh sách Wi-Fi… bấm ↻ để thử lại.</string>
     <string name="wifi_connected_tag">Đang nối</string>
     <string name="wifi_password_prompt">Nhập mật khẩu cho %1$s:</string>
@@ -113,6 +116,11 @@
     <string name="wifi_connecting_toast">Đang kết nối tới %1$s…</string>
     <string name="wifi_suggested_toast">Đã gửi yêu cầu nối %1$s (chạm thông báo hệ thống nếu Android hỏi).</string>
     <string name="wifi_open_full_settings">Mở Cài đặt Wi-Fi đầy đủ</string>
+    <string name="toggle_wifi_offline_reminder">Nhắc thông minh khi quên mở Wi-Fi</string>
+    <string name="hint_wifi_offline_reminder">Ghi nhớ Wi-Fi đã nối trước đó; nếu chưa có mạng sẽ hiện thẻ nhắc gọn góc trên phải (chỉ đọc giọng khi không có âm thanh khác tránh chồng lấn).</string>
+    <string name="wifi_offline_pill_title">Chưa có kết nối Wi-Fi · Chạm mở</string>
+    <string name="wifi_offline_pill_last">Chưa nối %1$s · Chạm mở Wi-Fi</string>
+    <string name="wifi_offline_speech">Hiện chưa có kết nối Wi-Fi. Vui lòng mở kết nối mạng để sử dụng ứng dụng.</string>
     <string name="section_car_launcher">Car Launcher tích hợp (Thay Nova)</string>
     <string name="launcher_status_default">Đang làm Màn hình chính mặc định</string>
     <string name="launcher_status_not_default">Chưa đặt làm Màn hình chính mặc định</string>
@@ -258,7 +266,7 @@
     <string name="fatigue_needs_location">Cần cấp quyền Vị trí để tự đếm giờ chạy xe</string>
     <string name="btn_test_fatigue">Đọc thử nhắc nghỉ 2 giờ</string>
     <string name="toggle_welcome_audio">Lời chào khởi hành &amp; thắt dây an toàn</string>
-    <string name="hint_welcome_audio">Phát 1 lần mỗi khi nổ máy: tiếng chime mở đầu, nhạc nền piano nhẹ và giọng nam chào đón ấm áp (chạy 100% offline).</string>
+    <string name="hint_welcome_audio">Mỗi khi Nav Connect khởi động xong, đợi đúng thời gian đã đặt rồi phát 1 lần: chime + nhạc piano nhẹ + giọng nam chào đón (100% offline).</string>
     <string name="label_welcome_delay">Phát sau khi khởi động:</string>
     <string name="btn_test_welcome_audio">Nghe thử lời chào khởi hành</string>
 

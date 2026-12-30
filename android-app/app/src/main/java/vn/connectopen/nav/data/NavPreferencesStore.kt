@@ -56,6 +56,7 @@ class NavPreferencesStore(private val context: Context) {
         val COLORED_ICONS = booleanPreferencesKey("colored_icons")
         val DOCK_BOUNCE_ENABLED = booleanPreferencesKey("dock_bounce_enabled")
         val SHOW_CONNECTIVITY_SHORTCUTS = booleanPreferencesKey("show_connectivity_shortcuts")
+        val WIFI_OFFLINE_REMINDER_ENABLED = booleanPreferencesKey("wifi_offline_reminder_enabled")
         val QUICK_APPS_MODE = stringPreferencesKey("quick_apps_mode")
         val RECENT_APPS_COUNT = intPreferencesKey("recent_apps_count")
         val RECENT_APPS_CSV = stringPreferencesKey("recent_apps_csv")
@@ -367,6 +368,7 @@ class NavPreferencesStore(private val context: Context) {
         prefs[Keys.COLORED_ICONS] = next.coloredIcons
         prefs[Keys.DOCK_BOUNCE_ENABLED] = next.dockBounceEnabled
         prefs[Keys.SHOW_CONNECTIVITY_SHORTCUTS] = next.showConnectivityShortcuts
+        prefs[Keys.WIFI_OFFLINE_REMINDER_ENABLED] = next.wifiOfflineReminderEnabled
         prefs[Keys.QUICK_APPS_MODE] = next.quickAppsMode.name
         prefs[Keys.RECENT_APPS_COUNT] = next.recentAppsCount
         prefs[Keys.SPLIT_PAIR_ENABLED] = next.splitPairEnabled
@@ -432,6 +434,7 @@ class NavPreferencesStore(private val context: Context) {
         coloredIcons = prefs[Keys.COLORED_ICONS] ?: true,
         dockBounceEnabled = prefs[Keys.DOCK_BOUNCE_ENABLED] ?: true,
         showConnectivityShortcuts = prefs[Keys.SHOW_CONNECTIVITY_SHORTCUTS] ?: true,
+        wifiOfflineReminderEnabled = prefs[Keys.WIFI_OFFLINE_REMINDER_ENABLED] ?: true,
         quickAppsMode = enumOrDefault(prefs[Keys.QUICK_APPS_MODE], NavQuickAppsMode.PINNED),
         recentAppsCount = prefs[Keys.RECENT_APPS_COUNT] ?: NavSettings.DEFAULT_RECENT_APPS_COUNT,
         splitPairEnabled = prefs[Keys.SPLIT_PAIR_ENABLED] ?: true,

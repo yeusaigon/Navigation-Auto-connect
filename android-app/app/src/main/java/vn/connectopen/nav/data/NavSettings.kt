@@ -170,6 +170,7 @@ data class NavSettings(
     val coloredIcons: Boolean = true,
     val dockBounceEnabled: Boolean = true,
     val showConnectivityShortcuts: Boolean = true,
+    val wifiOfflineReminderEnabled: Boolean = true,
     val quickAppsMode: NavQuickAppsMode = NavQuickAppsMode.PINNED,
     val recentAppsCount: Int = DEFAULT_RECENT_APPS_COUNT,
     val splitPairEnabled: Boolean = true,

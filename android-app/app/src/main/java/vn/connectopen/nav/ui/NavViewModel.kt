@@ -279,9 +279,6 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
         return ContextCompat.checkSelfPermission(
             ctx,
             Manifest.permission.ACCESS_FINE_LOCATION
-        ) == PackageManager.PERMISSION_GRANTED || ContextCompat.checkSelfPermission(
-            ctx,
-            Manifest.permission.ACCESS_COARSE_LOCATION
         ) == PackageManager.PERMISSION_GRANTED
     }
 
@@ -448,6 +445,7 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
     fun setColoredIcons(colored: Boolean) = update { it.copy(coloredIcons = colored) }
     fun setDockBounceEnabled(enabled: Boolean) = update { it.copy(dockBounceEnabled = enabled) }
     fun setShowConnectivityShortcuts(enabled: Boolean) = update { it.copy(showConnectivityShortcuts = enabled) }
+    fun setWifiOfflineReminderEnabled(enabled: Boolean) = update { it.copy(wifiOfflineReminderEnabled = enabled) }
     fun setQuickAppsMode(mode: NavQuickAppsMode) = update {
         val count = if (it.recentAppsCount == 0) 4 else it.recentAppsCount
         it.copy(quickAppsMode = mode, recentAppsCount = count)

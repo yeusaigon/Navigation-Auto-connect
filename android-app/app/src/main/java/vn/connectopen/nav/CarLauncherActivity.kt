@@ -436,16 +436,16 @@ class CarLauncherActivity : ComponentActivity() {
                             Column(
                                 modifier = Modifier
                                     .align(Alignment.Center)
-                                    .padding(top = 24.dp)
+                                    .padding(top = 18.dp)
                                     .zIndex(2f),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
                                 AnalogCarDialClock(
                                     isDarkDial = isDarkDial,
                                     isActive = skyActive,
                                     modifier = Modifier
-                                        .size(173.dp)
+                                        .size(194.dp)
                                         .clip(CircleShape)
                                         .clickable { openNavSettings() }
                                 )

@@ -163,6 +163,7 @@ class MainActivity : ComponentActivity() {
                     onToggleColoredIcons = { viewModel.setColoredIcons(it) },
                     onToggleDockBounce = { viewModel.setDockBounceEnabled(it) },
                     onToggleConnectivityShortcuts = { viewModel.setShowConnectivityShortcuts(it) },
+                    onToggleWifiOfflineReminder = { viewModel.setWifiOfflineReminderEnabled(it) },
                     onSelectQuickAppsMode = { viewModel.setQuickAppsMode(it) },
                     onSelectRecentCount = { viewModel.setRecentAppsCount(it) },
                     onPickPinnedApp = { slotIndex, pkg -> viewModel.setPinnedSlotApp(slotIndex, pkg) },

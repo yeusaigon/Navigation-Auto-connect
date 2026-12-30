@@ -183,6 +183,7 @@ fun NavDashboardScreen(
     onToggleColoredIcons: (Boolean) -> Unit,
     onToggleDockBounce: (Boolean) -> Unit,
     onToggleConnectivityShortcuts: (Boolean) -> Unit,
+    onToggleWifiOfflineReminder: (Boolean) -> Unit,
     onSelectQuickAppsMode: (NavQuickAppsMode) -> Unit,
     onSelectRecentCount: (Int) -> Unit,
     onPickPinnedApp: (Int, String) -> Unit,
@@ -370,6 +371,7 @@ fun NavDashboardScreen(
                         onToggleColoredIcons = onToggleColoredIcons,
                         onToggleDockBounce = onToggleDockBounce,
                         onToggleConnectivityShortcuts = onToggleConnectivityShortcuts,
+                        onToggleWifiOfflineReminder = onToggleWifiOfflineReminder,
                         onSelectQuickAppsMode = onSelectQuickAppsMode,
                         onSelectRecentCount = onSelectRecentCount,
                         onOpenSlotPicker = { pickerSlotIndex = it },
@@ -482,6 +484,7 @@ fun NavDashboardScreen(
                 onToggleColoredIcons = onToggleColoredIcons,
                 onToggleDockBounce = onToggleDockBounce,
                 onToggleConnectivityShortcuts = onToggleConnectivityShortcuts,
+                onToggleWifiOfflineReminder = onToggleWifiOfflineReminder,
                 onSelectQuickAppsMode = onSelectQuickAppsMode,
                 onSelectRecentCount = onSelectRecentCount,
                 onOpenSlotPicker = { pickerSlotIndex = it },
@@ -789,6 +792,7 @@ private fun ActiveTabDetailPane(
     onToggleColoredIcons: (Boolean) -> Unit,
     onToggleDockBounce: (Boolean) -> Unit,
     onToggleConnectivityShortcuts: (Boolean) -> Unit,
+    onToggleWifiOfflineReminder: (Boolean) -> Unit,
     onSelectQuickAppsMode: (NavQuickAppsMode) -> Unit,
     onSelectRecentCount: (Int) -> Unit,
     onOpenSlotPicker: (Int) -> Unit,
@@ -864,6 +868,7 @@ private fun ActiveTabDetailPane(
             onToggleColoredIcons = onToggleColoredIcons,
             onToggleDockBounce = onToggleDockBounce,
             onToggleConnectivityShortcuts = onToggleConnectivityShortcuts,
+            onToggleWifiOfflineReminder = onToggleWifiOfflineReminder,
             onSelectQuickAppsMode = onSelectQuickAppsMode,
             onSelectRecentCount = onSelectRecentCount,
             onOpenSlotPicker = onOpenSlotPicker,
@@ -1107,6 +1112,7 @@ private fun ButtonsAndAppsTabContent(
     onToggleColoredIcons: (Boolean) -> Unit,
     onToggleDockBounce: (Boolean) -> Unit,
     onToggleConnectivityShortcuts: (Boolean) -> Unit,
+    onToggleWifiOfflineReminder: (Boolean) -> Unit,
     onSelectQuickAppsMode: (NavQuickAppsMode) -> Unit,
     onSelectRecentCount: (Int) -> Unit,
     onOpenSlotPicker: (Int) -> Unit,
@@ -1205,6 +1211,13 @@ private fun ButtonsAndAppsTabContent(
                     subtitle = stringResource(R.string.hint_connectivity_shortcuts),
                     checked = settings.showConnectivityShortcuts,
                     onCheckedChange = onToggleConnectivityShortcuts
+                )
+                AppleRowDivider()
+                AppleSwitchRow(
+                    title = stringResource(R.string.toggle_wifi_offline_reminder),
+                    subtitle = stringResource(R.string.hint_wifi_offline_reminder),
+                    checked = settings.wifiOfflineReminderEnabled,
+                    onCheckedChange = onToggleWifiOfflineReminder
                 )
             }
         }

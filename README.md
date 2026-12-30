@@ -2,6 +2,12 @@
 
 Thanh điều hướng buồng lái trong suốt `0%` & **Car Launcher động XL7** dành cho **đầu màn hình Android trên xe hơi**, thuộc hệ sinh thái **Connect Open** (`Phan Minh Trí`).
 
+## Tính năng nổi bật (`v26` — Build 26)
+- **Lời chào khởi hành phát theo mỗi lần khởi động ứng dụng:** Bỏ phụ thuộc vào tín hiệu reboot/Cold Boot của đầu Android — cứ mỗi khi **Nav Connect khởi động xong** và qua đúng khoảng thời gian bạn chọn (`15s / 30s / 45s / 60s`), ứng dụng phát lời chào 1 lần (không lặp kép), hoạt động ổn định trên cả đầu xe Sleep / Fast Boot lẫn Cold Boot.
+- **Đồng hồ tròn trung tâm to hơn (`194dp`):** Tăng nhẹ kích thước thêm ~`12%` để mặt số và chữ **`XL7`** phát sáng nổi bật và cân đối hơn nữa giữa màn hình xe.
+- **Vá lỗi Popup Wi-Fi báo thiếu quyền Vị trí:** Đồng bộ kiểm tra **`Vị trí chính xác` (`ACCESS_FINE_LOCATION`)** giữa Popup Wi-Fi và Cài đặt; bổ sung nút 1 chạm ngay trong popup mở thẳng **Quyền Vị trí chính xác** hoặc **Bật GPS đầu xe** khi danh sách Wi-Fi bị Android ẩn.
+- **Nhắc thông minh quên mở Wi-Fi (không chồng lấn giọng nói):** Ghi nhớ Wi-Fi đã nối trước đó, tự thử nối lại trên Android 8–9; nếu chưa có mạng sẽ hiện thẻ gọn góc trên phải (chạm mở Popup Wi-Fi) và **chỉ đọc giọng nhắc khi không có lời chào, TTS hay âm thanh nào khác đang phát**.
+
 ## Tính năng nổi bật (`v25` — Build 25)
 - **Chỉ giữ 1 nút `Wi-Fi` nổi bật & Popup gọn cao góc trên phải:**
   - Bỏ nút Bluetooth cho gọn gàng, giữ **1 nút Wi-Fi xanh ngọc lớn** dễ bấm.

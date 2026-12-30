@@ -142,6 +142,13 @@ class CarNavAccessibilityService : AccessibilityService() {
     private var wifiPopupToggleBtn: TextView? = null
     private var wifiPopupPasswordTargetSsid: String? = null
     private var wifiPopupPasswordTargetSecured: Boolean = false
+    private var wifiAlertPillOverlay: View? = null
+    private var wifiOfflineCheckRunnable: Runnable? = null
+    private var wifiAlertDismissRunnable: Runnable? = null
+    private var wifiOfflineNotifiedThisStretch: Boolean = false
+    private var wifiAutoReconnectTriedThisStretch: Boolean = false
+    private var lastWifiAlertElapsedMs: Long = 0L
+    private var wifiOfflineRetryCount: Int = 0
     private var connectivityReceiverRegistered: Boolean = false
     private var lastMeasuredClockWidthPx: Int = 0
     private var splitDrawerOverlay: View? = null
@@ -265,11 +272,171 @@ class CarNavAccessibilityService : AccessibilityService() {
         return raw.removePrefix("\"").removeSuffix("\"")
     }
 
+    private fun readLastSavedWifiSsid(): String? =
+        getSharedPreferences("nav_wifi_cache", MODE_PRIVATE)
+            .getString("last_ssid", null)
+            ?.takeIf { it.isNotBlank() }
+
+    private fun saveLastWifiSsid(ssid: String) {
+        if (ssid.isBlank()) return
+        getSharedPreferences("nav_wifi_cache", MODE_PRIVATE)
+            .edit()
+            .putString("last_ssid", ssid)
+            .apply()
+    }
+
+    private fun hasValidatedInternet(): Boolean {
+        val cm = getSystemService(CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+        val net = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(net) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    }
+
+    private fun isAudioBusy(): Boolean {
+        if (WelcomeAudioPlayer.isPlaying() || welcomeAudioRunnable != null) return true
+        if (tts?.isSpeaking == true) return true
+        val am = getSystemService(AUDIO_SERVICE) as? AudioManager
+        return runCatching { am?.isMusicActive == true }.getOrDefault(false)
+    }
+
+    private fun dismissWifiAlertPill() {
+        wifiAlertDismissRunnable?.let { mainHandler.removeCallbacks(it) }
+        wifiAlertDismissRunnable = null
+        wifiAlertPillOverlay?.let { existing ->
+            runCatching { windowManager.removeViewImmediate(existing) }
+        }
+        wifiAlertPillOverlay = null
+    }
+
+    private fun showWifiAlertPill(message: String) {
+        dismissWifiAlertPill()
+        val pill = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(9), dp(14), dp(9))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#EB0F172A"))
+                cornerRadius = dp(999).toFloat()
+                setStroke(dp(1), Color.parseColor("#CCFBBF24"))
+            }
+            setOnClickListener {
+                dismissWifiAlertPill()
+                if (wifiPopupOverlay == null) showWifiPopupTopRight()
+            }
+        }
+        pill.addView(TextView(this).apply {
+            text = "⚠"
+            setTextColor(Color.parseColor("#FBBF24"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setPadding(0, 0, dp(7), 0)
+        })
+        pill.addView(TextView(this).apply {
+            text = message
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        })
+
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.END
+            x = dp(12)
+            y = dp(14)
+        }
+        runCatching {
+            windowManager.addView(pill, params)
+            wifiAlertPillOverlay = pill
+            val dismissRun = Runnable { dismissWifiAlertPill() }
+            wifiAlertDismissRunnable = dismissRun
+            mainHandler.postDelayed(dismissRun, 10_000L)
+        }
+    }
+
+    private fun scheduleSmartWifiCheck(delayMs: Long, resetRetries: Boolean = false) {
+        if (!currentSettings.wifiOfflineReminderEnabled) return
+        if (resetRetries) wifiOfflineRetryCount = 0
+        wifiOfflineCheckRunnable?.let { mainHandler.removeCallbacks(it) }
+        val r = Runnable {
+            wifiOfflineCheckRunnable = null
+            evaluateSmartWifiReminder()
+        }
+        wifiOfflineCheckRunnable = r
+        mainHandler.postDelayed(r, delayMs)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun evaluateSmartWifiReminder() {
+        if (!currentSettings.wifiOfflineReminderEnabled) return
+        if (hasValidatedInternet()) {
+            wifiOfflineNotifiedThisStretch = false
+            wifiAutoReconnectTriedThisStretch = false
+            dismissWifiAlertPill()
+            return
+        }
+        val elapsedNow = SystemClock.elapsedRealtime()
+        if (wifiOfflineNotifiedThisStretch && (elapsedNow - lastWifiAlertElapsedMs) < 15 * 60_000L) {
+            return
+        }
+
+        // Best-effort auto-reconnect on Android 8-9 (Android 10+ restricts silent Wi-Fi radio toggling)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q && !wifiAutoReconnectTriedThisStretch) {
+            wifiAutoReconnectTriedThisStretch = true
+            val wm = applicationContext.getSystemService(WIFI_SERVICE) as? WifiManager
+            if (wm != null) {
+                runCatching {
+                    if (!wm.isWifiEnabled) wm.isWifiEnabled = true
+                    wm.reconnect()
+                }
+                scheduleSmartWifiCheck(5_500L)
+                return
+            }
+        }
+
+        // Wait cleanly if welcome audio, TTS, or any media/voice is currently active (zero overlap!)
+        if (isAudioBusy() && wifiOfflineRetryCount < 5) {
+            wifiOfflineRetryCount++
+            scheduleSmartWifiCheck(6_000L)
+            return
+        }
+
+        wifiOfflineNotifiedThisStretch = true
+        lastWifiAlertElapsedMs = elapsedNow
+        val lastSsid = readLastSavedWifiSsid()
+        val pillMsg = if (!lastSsid.isNullOrBlank()) {
+            getString(R.string.wifi_offline_pill_last, lastSsid)
+        } else {
+            getString(R.string.wifi_offline_pill_title)
+        }
+        showWifiAlertPill(pillMsg)
+        // Speak ONLY when cabin audio is quiet to prevent overlapping voice/music
+        if (!isAudioBusy()) {
+            speakTextWithDucking(getString(R.string.wifi_offline_speech))
+        }
+    }
+
     private fun updateConnectivityGlyphs() {
         val (wifiOk, wifiWarn) = readWifiState()
         wifiGlyphView?.let { v ->
             v.isActive = wifiOk
             v.isWarning = wifiWarn
+        }
+        if (wifiOk) {
+            readCurrentWifiSsid()?.let { saveLastWifiSsid(it) }
+            wifiOfflineNotifiedThisStretch = false
+            wifiAutoReconnectTriedThisStretch = false
+            dismissWifiAlertPill()
+        } else if (!hasValidatedInternet() && currentSettings.wifiOfflineReminderEnabled) {
+            if (!wifiOfflineNotifiedThisStretch && wifiOfflineCheckRunnable == null) {
+                scheduleSmartWifiCheck(12_000L, resetRetries = true)
+            }
         }
     }
 
@@ -320,6 +487,41 @@ class CarNavAccessibilityService : AccessibilityService() {
 
     private fun hasFineLocation(): Boolean =
         ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    private fun hasAnyLocation(): Boolean =
+        hasFineLocation() ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    private fun isSystemLocationEnabled(): Boolean {
+        val lm = getSystemService(LOCATION_SERVICE) as? LocationManager ?: return true
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            runCatching { lm.isLocationEnabled }.getOrDefault(true)
+        } else {
+            runCatching {
+                lm.isProviderEnabled(LocationManager.GPS_PROVIDER) ||
+                    lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+            }.getOrDefault(true)
+        }
+    }
+
+    private fun openAppPermissionsSettings() {
+        dismissWifiPopup()
+        runCatching {
+            startActivity(
+                Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.fromParts("package", packageName, null)
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
+    }
+
+    private fun openSystemLocationSettings() {
+        dismissWifiPopup()
+        runCatching {
+            startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
 
     private fun isSecuredScanResult(res: ScanResult): Boolean {
         val caps = res.capabilities.orEmpty().uppercase()
@@ -653,39 +855,86 @@ class CarNavAccessibilityService : AccessibilityService() {
             return
         }
 
-        if (!hasFineLocation()) {
-            list.addView(TextView(this).apply {
-                text = getString(R.string.wifi_needs_location_scan)
-                setTextColor(Color.parseColor("#FBBF24"))
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                setPadding(dp(8), dp(12), dp(8), dp(12))
-                gravity = Gravity.CENTER
-            })
-            return
-        }
-
-        val networks = try {
-            wm?.scanResults
-                .orEmpty()
-                .filter { !it.SSID.isNullOrBlank() }
-                .groupBy { it.SSID }
-                .map { (_, items) -> items.maxByOrNull { it.level }!! }
-                .sortedWith(
-                    compareByDescending<ScanResult> { it.SSID == connectedSsid }
-                        .thenByDescending { it.level }
-                )
-        } catch (_: SecurityException) {
+        val networks = if (hasAnyLocation()) {
+            try {
+                wm?.scanResults
+                    .orEmpty()
+                    .filter { !it.SSID.isNullOrBlank() }
+                    .groupBy { it.SSID }
+                    .map { (_, items) -> items.maxByOrNull { it.level }!! }
+                    .sortedWith(
+                        compareByDescending<ScanResult> { it.SSID == connectedSsid }
+                            .thenByDescending { it.level }
+                    )
+            } catch (_: SecurityException) {
+                emptyList()
+            }
+        } else {
             emptyList()
         }
 
         if (networks.isEmpty()) {
-            list.addView(TextView(this).apply {
-                text = getString(R.string.wifi_empty_scan)
-                setTextColor(Color.parseColor("#94A3B8"))
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                setPadding(dp(8), dp(14), dp(8), dp(14))
-                gravity = Gravity.CENTER
-            })
+            when {
+                !hasFineLocation() -> {
+                    list.addView(TextView(this).apply {
+                        text = getString(R.string.wifi_needs_precise_location)
+                        setTextColor(Color.parseColor("#FBBF24"))
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                        setPadding(dp(8), dp(10), dp(8), dp(8))
+                        gravity = Gravity.CENTER
+                    })
+                    list.addView(TextView(this).apply {
+                        text = getString(R.string.wifi_btn_open_app_perm)
+                        gravity = Gravity.CENTER
+                        setTextColor(Color.WHITE)
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                        typeface = Typeface.create("sans-serif", Typeface.BOLD)
+                        setPadding(dp(12), dp(8), dp(12), dp(8))
+                        background = GradientDrawable().apply {
+                            setColor(Color.parseColor("#CC0284C7"))
+                            cornerRadius = dp(10).toFloat()
+                        }
+                        setOnClickListener { openAppPermissionsSettings() }
+                    }, LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { bottomMargin = dp(6) })
+                }
+                !isSystemLocationEnabled() -> {
+                    list.addView(TextView(this).apply {
+                        text = getString(R.string.wifi_needs_system_location)
+                        setTextColor(Color.parseColor("#FBBF24"))
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                        setPadding(dp(8), dp(10), dp(8), dp(8))
+                        gravity = Gravity.CENTER
+                    })
+                    list.addView(TextView(this).apply {
+                        text = getString(R.string.wifi_btn_open_gps)
+                        gravity = Gravity.CENTER
+                        setTextColor(Color.WHITE)
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                        typeface = Typeface.create("sans-serif", Typeface.BOLD)
+                        setPadding(dp(12), dp(8), dp(12), dp(8))
+                        background = GradientDrawable().apply {
+                            setColor(Color.parseColor("#CC0284C7"))
+                            cornerRadius = dp(10).toFloat()
+                        }
+                        setOnClickListener { openSystemLocationSettings() }
+                    }, LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { bottomMargin = dp(6) })
+                }
+                else -> {
+                    list.addView(TextView(this).apply {
+                        text = getString(R.string.wifi_empty_scan)
+                        setTextColor(Color.parseColor("#94A3B8"))
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                        setPadding(dp(8), dp(14), dp(8), dp(14))
+                        gravity = Gravity.CENTER
+                    })
+                }
+            }
             return
         }
 
@@ -808,6 +1057,7 @@ class CarNavAccessibilityService : AccessibilityService() {
         registerTimeTickReceiver()
         registerConnectivityReceiver()
         syncClockAsync(force = false)
+        scheduleSmartWifiCheck(18_000L, resetRetries = true)
 
         observerJob?.cancel()
         observerJob = serviceScope.launch {
@@ -952,28 +1202,26 @@ class CarNavAccessibilityService : AccessibilityService() {
 
     private fun maybeScheduleWelcomeAudio(settings: NavSettings, fromBroadcast: Boolean) {
         if (welcomeCheckedThisSession && !fromBroadcast) return
-        welcomeCheckedThisSession = true
-        if (!settings.welcomeAudioEnabled) return
-
-        val bootSignal = fromBroadcast || NavServiceState.consumeBootBroadcastFlag()
-        val elapsedMs = SystemClock.elapsedRealtime()
-        serviceScope.launch {
-            val isFreshBoot = prefsStore.checkAndMarkWelcomeSession(elapsedMs, bootSignal)
-            if (!isFreshBoot || !currentSettings.welcomeAudioEnabled) return@launch
-            welcomeAudioRunnable?.let { mainHandler.removeCallbacks(it) }
-            val runnable = Runnable {
-                welcomeAudioRunnable = null
-                if (currentSettings.welcomeAudioEnabled) {
-                    WelcomeAudioPlayer.play(applicationContext)
-                }
-            }
-            welcomeAudioRunnable = runnable
-            val delayMs = currentSettings.welcomeAudioDelaySec.coerceIn(
-                NavSettings.MIN_WELCOME_DELAY_SEC,
-                NavSettings.MAX_WELCOME_DELAY_SEC
-            ) * 1_000L
-            mainHandler.postDelayed(runnable, delayMs)
+        if (!settings.welcomeAudioEnabled) {
+            welcomeCheckedThisSession = true
+            return
         }
+        // Avoid double-playing if a boot broadcast arrives right after onServiceConnected already queued it.
+        if (fromBroadcast && welcomeAudioRunnable != null) return
+        welcomeCheckedThisSession = true
+        welcomeAudioRunnable?.let { mainHandler.removeCallbacks(it) }
+        val runnable = Runnable {
+            welcomeAudioRunnable = null
+            if (currentSettings.welcomeAudioEnabled) {
+                WelcomeAudioPlayer.play(applicationContext)
+            }
+        }
+        welcomeAudioRunnable = runnable
+        val delayMs = settings.welcomeAudioDelaySec.coerceIn(
+            NavSettings.MIN_WELCOME_DELAY_SEC,
+            NavSettings.MAX_WELCOME_DELAY_SEC
+        ) * 1_000L
+        mainHandler.postDelayed(runnable, delayMs)
     }
 
     private fun maybeScheduleBootSplitLaunch(settings: NavSettings, fromBroadcast: Boolean) {
@@ -1549,6 +1797,7 @@ class CarNavAccessibilityService : AccessibilityService() {
         clockLayoutParams = null
         wifiGlyphView = null
         dismissWifiPopup()
+        dismissWifiAlertPill()
         overlayView?.let { existing ->
             runCatching { windowManager.removeViewImmediate(existing) }
         }
@@ -1570,6 +1819,10 @@ class CarNavAccessibilityService : AccessibilityService() {
         bootLaunchRunnable = null
         welcomeAudioRunnable?.let { mainHandler.removeCallbacks(it) }
         welcomeAudioRunnable = null
+        wifiOfflineCheckRunnable?.let { mainHandler.removeCallbacks(it) }
+        wifiOfflineCheckRunnable = null
+        wifiAlertDismissRunnable?.let { mainHandler.removeCallbacks(it) }
+        wifiAlertDismissRunnable = null
         stopClockTimers()
     }
 

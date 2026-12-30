@@ -879,6 +879,24 @@ class NavSettingsTest {
     }
 
     @Test
+    fun `v26 wifiOfflineReminderEnabled defaults true and round-trips in backup`() {
+        assertTrue(NavSettings().wifiOfflineReminderEnabled)
+        val custom = NavSettings(wifiOfflineReminderEnabled = false).normalized()
+        val json = NavBackupCodec.exportToJson(
+            NavBackupBundle(
+                settings = custom,
+                pinnedApps = emptyList(),
+                pinnedCustomized = false,
+                splitPairs = emptyList(),
+                splitPairsCustomized = false,
+                autoHideApps = emptyList()
+            )
+        )
+        val restored = NavBackupCodec.importFromJson(json)
+        assertEquals(false, restored?.settings?.wifiOfflineReminderEnabled)
+    }
+
+    @Test
     fun `slim edge handle applies only when collapsed and docked to an edge`() {
         assertTrue(NavSettings(dockEdge = NavDockEdge.BOTTOM, isCollapsed = true).shouldUseSlimEdgeHandle())
         assertFalse(NavSettings(dockEdge = NavDockEdge.FLOATING, isCollapsed = true).shouldUseSlimEdgeHandle())

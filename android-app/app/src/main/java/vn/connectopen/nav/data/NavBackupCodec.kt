@@ -60,6 +60,7 @@ object NavBackupCodec {
             put("coloredIcons", s.coloredIcons)
             put("dockBounceEnabled", s.dockBounceEnabled)
             put("showConnectivityShortcuts", s.showConnectivityShortcuts)
+            put("wifiOfflineReminderEnabled", s.wifiOfflineReminderEnabled)
             put("quickAppsMode", s.quickAppsMode.name)
             put("recentAppsCount", s.recentAppsCount)
             put("splitPairEnabled", s.splitPairEnabled)
@@ -158,6 +159,7 @@ object NavBackupCodec {
                 coloredIcons = sObj.optBoolean("coloredIcons", defaults.coloredIcons),
                 dockBounceEnabled = sObj.optBoolean("dockBounceEnabled", defaults.dockBounceEnabled),
                 showConnectivityShortcuts = sObj.optBoolean("showConnectivityShortcuts", defaults.showConnectivityShortcuts),
+                wifiOfflineReminderEnabled = sObj.optBoolean("wifiOfflineReminderEnabled", defaults.wifiOfflineReminderEnabled),
                 quickAppsMode = enumOrDefault(sObj.optString("quickAppsMode"), defaults.quickAppsMode),
                 recentAppsCount = sObj.optInt("recentAppsCount", defaults.recentAppsCount),
                 splitPairEnabled = sObj.optBoolean("splitPairEnabled", defaults.splitPairEnabled),

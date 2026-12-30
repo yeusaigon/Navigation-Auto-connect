@@ -104,7 +104,10 @@
     <string name="wifi_btn_manage_on">Toggle Wi-Fi (Open Settings)</string>
     <string name="wifi_btn_manage_off">Turn On Wi-Fi (Open Settings)</string>
     <string name="wifi_off_hint">Wi-Fi is off. Tap above to enable it.</string>
-    <string name="wifi_needs_location_scan">Grant Location permission to list nearby Wi-Fi networks.</string>
+    <string name="wifi_needs_precise_location">Android requires “Precise location” for Nav Connect to list nearby Wi-Fi networks.</string>
+    <string name="wifi_btn_open_app_perm">Open Precise Location Permission</string>
+    <string name="wifi_needs_system_location">Head-unit Location (GPS) is turned off, so Android hides nearby Wi-Fi results.</string>
+    <string name="wifi_btn_open_gps">Enable Head-Unit Location</string>
     <string name="wifi_empty_scan">Scanning nearby Wi-Fi… tap ↻ to retry.</string>
     <string name="wifi_connected_tag">Connected</string>
     <string name="wifi_password_prompt">Enter password for %1$s:</string>
@@ -113,6 +116,11 @@
     <string name="wifi_connecting_toast">Connecting to %1$s…</string>
     <string name="wifi_suggested_toast">Suggested %1$s (tap system prompt if shown).</string>
     <string name="wifi_open_full_settings">Open full Wi-Fi settings</string>
+    <string name="toggle_wifi_offline_reminder">Smart reminder when Wi-Fi is off</string>
+    <string name="hint_wifi_offline_reminder">Remembers your last Wi-Fi; shows a compact top-right alert when offline and speaks only when no other audio/voice is playing.</string>
+    <string name="wifi_offline_pill_title">No Wi-Fi · Tap to open</string>
+    <string name="wifi_offline_pill_last">%1$s not connected · Tap to open Wi-Fi</string>
+    <string name="wifi_offline_speech">No Wi-Fi connection detected. Please enable network access to use apps.</string>
     <string name="section_car_launcher">Integrated Car Launcher</string>
     <string name="launcher_status_default">Active as Default Home Launcher</string>
     <string name="launcher_status_not_default">Not set as Default Home Launcher yet</string>
@@ -258,7 +266,7 @@
     <string name="fatigue_needs_location">Location permission is needed to track continuous driving</string>
     <string name="btn_test_fatigue">Test 2-hour rest reminder</string>
     <string name="toggle_welcome_audio">Welcome chime &amp; seatbelt reminder</string>
-    <string name="hint_welcome_audio">Plays once per fresh start: gentle chime intro, soft piano bed, and warm male Vietnamese greeting (100% offline).</string>
+    <string name="hint_welcome_audio">Every time Nav Connect starts, waits the selected delay then plays once: gentle chime + soft piano + warm male greeting (100% offline).</string>
     <string name="label_welcome_delay">Delay after start:</string>
     <string name="btn_test_welcome_audio">Preview welcome audio</string>
 

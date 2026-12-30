@@ -73,6 +73,9 @@ object WelcomeAudioPlayer {
     }
 
     @Synchronized
+    fun isPlaying(): Boolean = runCatching { activePlayer?.isPlaying == true }.getOrDefault(false)
+
+    @Synchronized
     fun stop() {
         activePlayer?.let { mp ->
             runCatching {
