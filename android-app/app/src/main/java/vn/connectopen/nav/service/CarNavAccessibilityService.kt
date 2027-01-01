@@ -2,6 +2,7 @@ package vn.connectopen.nav.service
 
 import android.Manifest
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
 import android.annotation.SuppressLint
 import android.content.BroadcastReceiver
 import android.content.ComponentName
@@ -21,7 +22,9 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Outline
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
@@ -145,6 +148,7 @@ class CarNavAccessibilityService : AccessibilityService() {
     private var wifiAlertPillOverlay: View? = null
     private var wifiOfflineCheckRunnable: Runnable? = null
     private var wifiAlertDismissRunnable: Runnable? = null
+    private var splitDividerAdjustRunnable: Runnable? = null
     private var wifiOfflineNotifiedThisStretch: Boolean = false
     private var wifiAutoReconnectTriedThisStretch: Boolean = false
     private var lastWifiAlertElapsedMs: Long = 0L
@@ -1530,6 +1534,7 @@ class CarNavAccessibilityService : AccessibilityService() {
                     runCatching { performGlobalAction(GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN) }
                     mainHandler.postDelayed({
                         runCatching { startActivity(resolvedFmIntent) }
+                        scheduleSplitDividerAdjust(currentSettings.splitRatioMode)
                     }, 460L)
                 }, 400L)
             }
@@ -1541,12 +1546,17 @@ class CarNavAccessibilityService : AccessibilityService() {
         scheduleAutoPeekIfNeeded()
         val targetPair = displaySplitPairs.getOrNull(pairIndex)
             ?: displaySplitPairs.firstOrNull { it.isComplete }
-        val pkgA = targetPair?.primaryPkg
-        val pkgB = targetPair?.secondaryPkg
-        if (pkgA.isNullOrBlank() || pkgB.isNullOrBlank()) {
+        val rawA = targetPair?.primaryPkg
+        val rawB = targetPair?.secondaryPkg
+        if (rawA.isNullOrBlank() || rawB.isNullOrBlank()) {
             Toast.makeText(this, getString(R.string.toast_split_pair_missing), Toast.LENGTH_SHORT).show()
             openHostSettingsApp()
             return false
+        }
+        val (pkgA, pkgB) = if (currentSettings.splitRatioMode != vn.connectopen.nav.data.NavSplitRatioMode.BALANCED_50_50) {
+            RecentAppsPolicy.orderPairPrioritizingMap(rawA, rawB)
+        } else {
+            rawA to rawB
         }
         val intentA = packageManager.getLaunchIntentForPackage(pkgA)?.apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
@@ -1572,10 +1582,75 @@ class CarNavAccessibilityService : AccessibilityService() {
                 }
                 mainHandler.postDelayed({
                     runCatching { startActivity(intentB) }
+                    scheduleSplitDividerAdjust(currentSettings.splitRatioMode)
                 }, 460L)
             }, 360L)
             true
         }.getOrDefault(false)
+    }
+
+    private fun scheduleSplitDividerAdjust(
+        mode: vn.connectopen.nav.data.NavSplitRatioMode,
+        retriesLeft: Int = 2,
+        initialDelayMs: Long = 1_050L
+    ) {
+        if (mode == vn.connectopen.nav.data.NavSplitRatioMode.BALANCED_50_50) return
+        splitDividerAdjustRunnable?.let { mainHandler.removeCallbacks(it) }
+        val r = Runnable {
+            splitDividerAdjustRunnable = null
+            val dragged = tryAdjustSplitDividerOnce(mode)
+            if (!dragged && retriesLeft > 0) {
+                scheduleSplitDividerAdjust(mode, retriesLeft = retriesLeft - 1, initialDelayMs = 600L)
+            }
+        }
+        splitDividerAdjustRunnable = r
+        mainHandler.postDelayed(r, initialDelayMs)
+    }
+
+    /**
+     * Locates Android's exact TYPE_SPLIT_SCREEN_DIVIDER window and gently slides it
+     * toward 70/30 or 60/40 so Maps always gets the wider primary area.
+     * Returns false safely without touching app content if no divider window is visible.
+     */
+    private fun tryAdjustSplitDividerOnce(mode: vn.connectopen.nav.data.NavSplitRatioMode): Boolean {
+        val dividerWin = runCatching {
+            windows?.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_SPLIT_SCREEN_DIVIDER }
+        }.getOrNull() ?: return false
+
+        val bounds = Rect()
+        dividerWin.getBoundsInScreen(bounds)
+        if (bounds.isEmpty) return false
+
+        val dm = resources.displayMetrics
+        val minDeltaPx = dp(40)
+        val path = Path()
+        val isSideBySide = bounds.height() >= bounds.width()
+
+        if (isSideBySide) {
+            val targetX = RecentAppsPolicy.computeSplitDividerTarget(
+                axisLengthPx = dm.widthPixels,
+                currentCenterPx = bounds.centerX(),
+                mode = mode,
+                minDeltaPx = minDeltaPx
+            ) ?: return true // Already at target ratio
+            val y = bounds.centerY().toFloat().coerceIn(dp(40).toFloat(), (dm.heightPixels - dp(40)).toFloat())
+            path.moveTo(bounds.centerX().toFloat(), y)
+            path.lineTo(targetX.toFloat(), y)
+        } else {
+            val targetY = RecentAppsPolicy.computeSplitDividerTarget(
+                axisLengthPx = dm.heightPixels,
+                currentCenterPx = bounds.centerY(),
+                mode = mode,
+                minDeltaPx = minDeltaPx
+            ) ?: return true
+            val x = bounds.centerX().toFloat().coerceIn(dp(40).toFloat(), (dm.widthPixels - dp(40)).toFloat())
+            path.moveTo(x, bounds.centerY().toFloat())
+            path.lineTo(x, targetY.toFloat())
+        }
+
+        val stroke = GestureDescription.StrokeDescription(path, 0L, 380L)
+        val gesture = GestureDescription.Builder().addStroke(stroke).build()
+        return runCatching { dispatchGesture(gesture, null, null) }.getOrDefault(false)
     }
 
     private fun buildIgnoredPackageSet(): Set<String> {
@@ -1823,6 +1898,8 @@ class CarNavAccessibilityService : AccessibilityService() {
         wifiOfflineCheckRunnable = null
         wifiAlertDismissRunnable?.let { mainHandler.removeCallbacks(it) }
         wifiAlertDismissRunnable = null
+        splitDividerAdjustRunnable?.let { mainHandler.removeCallbacks(it) }
+        splitDividerAdjustRunnable = null
         stopClockTimers()
     }
 

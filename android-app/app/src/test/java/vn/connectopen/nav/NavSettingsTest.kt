@@ -897,6 +897,56 @@ class NavSettingsTest {
     }
 
     @Test
+    fun `v27 split ratio defaults to 70-30, prioritizes Maps in primary slot, and computes safe divider target`() {
+        assertEquals(vn.connectopen.nav.data.NavSplitRatioMode.MAPS_70_30, NavSettings().splitRatioMode)
+
+        assertTrue(RecentAppsPolicy.isMapPackage("com.google.android.apps.maps"))
+        assertTrue(RecentAppsPolicy.isMapPackage("vn.vietmap.live"))
+        assertTrue(RecentAppsPolicy.isMapPackage("com.waze"))
+        assertFalse(RecentAppsPolicy.isMapPackage("vn.personal.vohradio"))
+
+        // Swaps so Maps always opens in primary (70%) slot
+        assertEquals(
+            "com.google.android.apps.maps" to "vn.personal.vohradio",
+            RecentAppsPolicy.orderPairPrioritizingMap("vn.personal.vohradio", "com.google.android.apps.maps")
+        )
+        assertEquals(
+            "vn.vietmap.live" to "com.google.android.youtube",
+            RecentAppsPolicy.orderPairPrioritizingMap("vn.vietmap.live", "com.google.android.youtube")
+        )
+
+        // Divider target calculation (1280px landscape head unit)
+        assertEquals(
+            896,
+            RecentAppsPolicy.computeSplitDividerTarget(1280, 640, vn.connectopen.nav.data.NavSplitRatioMode.MAPS_70_30)
+        )
+        assertEquals(
+            768,
+            RecentAppsPolicy.computeSplitDividerTarget(1280, 640, vn.connectopen.nav.data.NavSplitRatioMode.MAPS_60_40)
+        )
+        assertNull(
+            RecentAppsPolicy.computeSplitDividerTarget(1280, 640, vn.connectopen.nav.data.NavSplitRatioMode.BALANCED_50_50)
+        )
+
+        val custom = NavSettings(splitRatioMode = vn.connectopen.nav.data.NavSplitRatioMode.MAPS_60_40).normalized()
+        val json = NavBackupCodec.exportToJson(
+            NavBackupBundle(
+                settings = custom,
+                pinnedApps = emptyList(),
+                pinnedCustomized = false,
+                splitPairs = emptyList(),
+                splitPairsCustomized = false,
+                autoHideApps = emptyList()
+            )
+        )
+        val restored = NavBackupCodec.importFromJson(json)
+        assertEquals(
+            vn.connectopen.nav.data.NavSplitRatioMode.MAPS_60_40,
+            restored?.settings?.splitRatioMode
+        )
+    }
+
+    @Test
     fun `slim edge handle applies only when collapsed and docked to an edge`() {
         assertTrue(NavSettings(dockEdge = NavDockEdge.BOTTOM, isCollapsed = true).shouldUseSlimEdgeHandle())
         assertFalse(NavSettings(dockEdge = NavDockEdge.FLOATING, isCollapsed = true).shouldUseSlimEdgeHandle())

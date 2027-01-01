@@ -95,6 +95,15 @@ enum class NavSplitPairShortcutPosition {
     LONG_PRESS_ONLY
 }
 
+/**
+ * Preferred screen split ratio when launching a 2-app pair (Maps prioritized on primary slot).
+ */
+enum class NavSplitRatioMode(val primaryFraction: Float) {
+    BALANCED_50_50(0.50f),
+    MAPS_60_40(0.60f),
+    MAPS_70_30(0.70f)
+}
+
 data class SplitAppPair(
     val primaryPkg: String?,
     val secondaryPkg: String?
@@ -175,6 +184,7 @@ data class NavSettings(
     val recentAppsCount: Int = DEFAULT_RECENT_APPS_COUNT,
     val splitPairEnabled: Boolean = true,
     val splitPairShortcutPosition: NavSplitPairShortcutPosition = NavSplitPairShortcutPosition.NEAR_QUICK_APPS,
+    val splitRatioMode: NavSplitRatioMode = NavSplitRatioMode.MAPS_70_30,
     val autoHideByAppEnabled: Boolean = true,
     val autoLaunchPairOnBoot: Boolean = false,
     val bootLaunchDelaySec: Int = DEFAULT_BOOT_LAUNCH_DELAY_SEC,

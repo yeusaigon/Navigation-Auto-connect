@@ -481,6 +481,8 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
     fun setSplitPairEnabled(enabled: Boolean) = update { it.copy(splitPairEnabled = enabled) }
     fun setSplitPairShortcutPosition(pos: NavSplitPairShortcutPosition) =
         update { it.copy(splitPairShortcutPosition = pos) }
+    fun setSplitRatioMode(mode: vn.connectopen.nav.data.NavSplitRatioMode) =
+        update { it.copy(splitRatioMode = mode) }
 
     fun setSplitPairPrimary(pairIndex: Int, packageName: String) {
         viewModelScope.launch {

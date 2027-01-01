@@ -64,6 +64,7 @@ class NavPreferencesStore(private val context: Context) {
         val PINNED_APPS_CUSTOMIZED = booleanPreferencesKey("pinned_apps_customized")
         val SPLIT_PAIR_ENABLED = booleanPreferencesKey("split_pair_enabled")
         val SPLIT_PAIR_POS = stringPreferencesKey("split_pair_pos")
+        val SPLIT_RATIO_MODE = stringPreferencesKey("split_ratio_mode")
         val SPLIT_PAIR_PRIMARY = stringPreferencesKey("split_pair_primary")
         val SPLIT_PAIR_SECONDARY = stringPreferencesKey("split_pair_secondary")
         val SPLIT_PAIR_CUSTOMIZED = booleanPreferencesKey("split_pair_customized")
@@ -373,6 +374,7 @@ class NavPreferencesStore(private val context: Context) {
         prefs[Keys.RECENT_APPS_COUNT] = next.recentAppsCount
         prefs[Keys.SPLIT_PAIR_ENABLED] = next.splitPairEnabled
         prefs[Keys.SPLIT_PAIR_POS] = next.splitPairShortcutPosition.name
+        prefs[Keys.SPLIT_RATIO_MODE] = next.splitRatioMode.name
         prefs[Keys.AUTO_HIDE_BY_APP_ENABLED] = next.autoHideByAppEnabled
         prefs[Keys.AUTO_LAUNCH_ON_BOOT] = next.autoLaunchPairOnBoot
         prefs[Keys.BOOT_LAUNCH_DELAY_SEC] = next.bootLaunchDelaySec
@@ -441,6 +443,10 @@ class NavPreferencesStore(private val context: Context) {
         splitPairShortcutPosition = enumOrDefault(
             prefs[Keys.SPLIT_PAIR_POS],
             NavSplitPairShortcutPosition.NEAR_QUICK_APPS
+        ),
+        splitRatioMode = enumOrDefault(
+            prefs[Keys.SPLIT_RATIO_MODE],
+            NavSplitRatioMode.MAPS_70_30
         ),
         autoHideByAppEnabled = prefs[Keys.AUTO_HIDE_BY_APP_ENABLED] ?: true,
         autoLaunchPairOnBoot = prefs[Keys.AUTO_LAUNCH_ON_BOOT] ?: false,

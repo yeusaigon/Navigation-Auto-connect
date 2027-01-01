@@ -171,6 +171,7 @@ class MainActivity : ComponentActivity() {
                     onMovePinnedApp = { index, delta -> viewModel.movePinnedApp(index, delta) },
                     onToggleSplitPairEnabled = { viewModel.setSplitPairEnabled(it) },
                     onSelectSplitPairPos = { viewModel.setSplitPairShortcutPosition(it) },
+                    onSelectSplitRatioMode = { viewModel.setSplitRatioMode(it) },
                     onPickSplitPairPrimary = { idx, pkg -> viewModel.setSplitPairPrimary(idx, pkg) },
                     onPickSplitPairSecondary = { idx, pkg -> viewModel.setSplitPairSecondary(idx, pkg) },
                     onSwapSplitPair = { idx -> viewModel.swapSplitPairApps(idx) },

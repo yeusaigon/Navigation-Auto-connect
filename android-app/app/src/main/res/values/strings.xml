@@ -188,6 +188,11 @@
     <string name="split_pos_near_apps">Cạnh dải App nhanh (Khuyên dùng)</string>
     <string name="split_pos_near_nav">Cạnh cụm phím điều hướng</string>
     <string name="split_pos_long_press">Chỉ giữ nút ◫ (Ẩn icon)</string>
+    <string name="label_split_ratio">Tỷ lệ chia đôi ưu tiên Bản đồ</string>
+    <string name="split_ratio_70_30">70/30 (Maps lớn)</string>
+    <string name="split_ratio_60_40">60/40</string>
+    <string name="split_ratio_50_50">50/50</string>
+    <string name="hint_split_ratio">Tự động đưa Bản đồ sang nửa chính và kéo thanh chia đôi sau khi mở. Một số đầu xe hoặc ứng dụng phụ có giới hạn độ rộng tối thiểu nên sẽ chốt ở mức gần nhất (65/35 – 70/30).</string>
     <string name="btn_test_split_pair">Thử chia đôi: %1$s + %2$s</string>
     <string name="cd_swap_split">Đổi bên trái và phải</string>
     <string name="nav_split_pair">Chia đôi cặp ứng dụng</string>

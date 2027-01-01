@@ -390,4 +390,56 @@ object RecentAppsPolicy {
         mutable.add(target, item)
         return mutable
     }
+
+    private val KNOWN_MAP_PACKAGES = setOf(
+        "com.google.android.apps.maps",
+        "vn.vietmap.live",
+        "vn.vietmap.s2",
+        "com.vietmap.s1",
+        "com.waze",
+        "com.navitel",
+        "com.gofa",
+        "vn.gofa.android",
+        "com.here.app.maps",
+        "ru.yandex.yandexmaps",
+        "com.sygic.aura"
+    )
+
+    fun isMapPackage(packageName: String?): Boolean {
+        val pkg = packageName?.lowercase()?.trim().orEmpty()
+        if (pkg.isEmpty()) return false
+        return pkg in KNOWN_MAP_PACKAGES ||
+            pkg.contains("vietmap") ||
+            pkg.contains("navitel") ||
+            pkg.contains("waze") ||
+            pkg.endsWith(".maps")
+    }
+
+    /**
+     * Ensures any navigation/map app is always launched in the primary (left/top) slot
+     * so 70/30 or 60/40 ratios always give the larger area to the map.
+     */
+    fun orderPairPrioritizingMap(primaryPkg: String, secondaryPkg: String): Pair<String, String> {
+        return if (isMapPackage(secondaryPkg) && !isMapPackage(primaryPkg)) {
+            secondaryPkg to primaryPkg
+        } else {
+            primaryPkg to secondaryPkg
+        }
+    }
+
+    /**
+     * Computes target divider coordinate along the split axis, or null when no drag is needed.
+     * Clamps target safely inside [0.30, 0.78] so Android head units settle smoothly without overshooting.
+     */
+    fun computeSplitDividerTarget(
+        axisLengthPx: Int,
+        currentCenterPx: Int,
+        mode: NavSplitRatioMode,
+        minDeltaPx: Int = 40
+    ): Int? {
+        if (mode == NavSplitRatioMode.BALANCED_50_50 || axisLengthPx <= 0) return null
+        val fraction = mode.primaryFraction.coerceIn(0.30f, 0.78f)
+        val target = (axisLengthPx * fraction).toInt()
+        return if (kotlin.math.abs(target - currentCenterPx) >= minDeltaPx) target else null
+    }
 }

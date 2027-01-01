@@ -2,6 +2,9 @@
 
 Thanh điều hướng buồng lái trong suốt `0%` & **Car Launcher động XL7** dành cho **đầu màn hình Android trên xe hơi**, thuộc hệ sinh thái **Connect Open** (`Phan Minh Trí`).
 
+## Tính năng nổi bật (`v27` — Build 27)
+- **Chia đôi màn hình ưu tiên Bản đồ `70/30` (tùy chọn `70/30` · `60/40` · `50/50`):** Tự động nhận diện & mở ứng dụng Bản đồ (Google Maps, Vietmap, Waze, Navitel…) ở nửa chính trước, sau đó dùng cử chỉ Trợ năng tìm **đúng thanh chia `TYPE_SPLIT_SCREEN_DIVIDER`** để vuốt mượt sang `70%` cho Bản đồ và `30%` cho ứng dụng đi kèm (có thể đổi tỷ lệ trong **Cài đặt → Phím & Ứng dụng** và đồng bộ vào `.json` sao lưu).
+
 ## Tính năng nổi bật (`v26` — Build 26)
 - **Lời chào khởi hành phát theo mỗi lần khởi động ứng dụng:** Bỏ phụ thuộc vào tín hiệu reboot/Cold Boot của đầu Android — cứ mỗi khi **Nav Connect khởi động xong** và qua đúng khoảng thời gian bạn chọn (`15s / 30s / 45s / 60s`), ứng dụng phát lời chào 1 lần (không lặp kép), hoạt động ổn định trên cả đầu xe Sleep / Fast Boot lẫn Cold Boot.
 - **Đồng hồ tròn trung tâm to hơn (`194dp`):** Tăng nhẹ kích thước thêm ~`12%` để mặt số và chữ **`XL7`** phát sáng nổi bật và cân đối hơn nữa giữa màn hình xe.

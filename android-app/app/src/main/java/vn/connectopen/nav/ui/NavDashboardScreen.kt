@@ -191,6 +191,7 @@ fun NavDashboardScreen(
     onMovePinnedApp: (Int, Int) -> Unit,
     onToggleSplitPairEnabled: (Boolean) -> Unit,
     onSelectSplitPairPos: (NavSplitPairShortcutPosition) -> Unit,
+    onSelectSplitRatioMode: (vn.connectopen.nav.data.NavSplitRatioMode) -> Unit,
     onPickSplitPairPrimary: (Int, String) -> Unit,
     onPickSplitPairSecondary: (Int, String) -> Unit,
     onSwapSplitPair: (Int) -> Unit,
@@ -379,6 +380,7 @@ fun NavDashboardScreen(
                         onMovePinnedApp = onMovePinnedApp,
                         onToggleSplitPairEnabled = onToggleSplitPairEnabled,
                         onSelectSplitPairPos = onSelectSplitPairPos,
+                        onSelectSplitRatioMode = onSelectSplitRatioMode,
                         onOpenPrimaryPicker = { idx -> splitPickerTarget = idx to 0 },
                         onOpenSecondaryPicker = { idx -> splitPickerTarget = idx to 1 },
                         onSwapSplitPair = onSwapSplitPair,
@@ -492,6 +494,7 @@ fun NavDashboardScreen(
                 onMovePinnedApp = onMovePinnedApp,
                 onToggleSplitPairEnabled = onToggleSplitPairEnabled,
                 onSelectSplitPairPos = onSelectSplitPairPos,
+                onSelectSplitRatioMode = onSelectSplitRatioMode,
                 onOpenPrimaryPicker = { idx -> splitPickerTarget = idx to 0 },
                 onOpenSecondaryPicker = { idx -> splitPickerTarget = idx to 1 },
                 onSwapSplitPair = onSwapSplitPair,
@@ -800,6 +803,7 @@ private fun ActiveTabDetailPane(
     onMovePinnedApp: (Int, Int) -> Unit,
     onToggleSplitPairEnabled: (Boolean) -> Unit,
     onSelectSplitPairPos: (NavSplitPairShortcutPosition) -> Unit,
+    onSelectSplitRatioMode: (vn.connectopen.nav.data.NavSplitRatioMode) -> Unit,
     onOpenPrimaryPicker: (Int) -> Unit,
     onOpenSecondaryPicker: (Int) -> Unit,
     onSwapSplitPair: (Int) -> Unit,
@@ -876,6 +880,7 @@ private fun ActiveTabDetailPane(
             onMovePinnedApp = onMovePinnedApp,
             onToggleSplitPairEnabled = onToggleSplitPairEnabled,
             onSelectSplitPairPos = onSelectSplitPairPos,
+            onSelectSplitRatioMode = onSelectSplitRatioMode,
             onOpenPrimaryPicker = onOpenPrimaryPicker,
             onOpenSecondaryPicker = onOpenSecondaryPicker,
             onSwapSplitPair = onSwapSplitPair,
@@ -1120,6 +1125,7 @@ private fun ButtonsAndAppsTabContent(
     onMovePinnedApp: (Int, Int) -> Unit,
     onToggleSplitPairEnabled: (Boolean) -> Unit,
     onSelectSplitPairPos: (NavSplitPairShortcutPosition) -> Unit,
+    onSelectSplitRatioMode: (vn.connectopen.nav.data.NavSplitRatioMode) -> Unit,
     onOpenPrimaryPicker: (Int) -> Unit,
     onOpenSecondaryPicker: (Int) -> Unit,
     onSwapSplitPair: (Int) -> Unit,
@@ -1380,6 +1386,23 @@ private fun ButtonsAndAppsTabContent(
                         ),
                         selected = settings.splitPairShortcutPosition,
                         onSelect = onSelectSplitPairPos
+                    )
+                    AppleRowDivider()
+                    AppleSegmentedRow(
+                        title = stringResource(R.string.label_split_ratio),
+                        options = listOf(
+                            vn.connectopen.nav.data.NavSplitRatioMode.MAPS_70_30 to stringResource(R.string.split_ratio_70_30),
+                            vn.connectopen.nav.data.NavSplitRatioMode.MAPS_60_40 to stringResource(R.string.split_ratio_60_40),
+                            vn.connectopen.nav.data.NavSplitRatioMode.BALANCED_50_50 to stringResource(R.string.split_ratio_50_50)
+                        ),
+                        selected = settings.splitRatioMode,
+                        onSelect = onSelectSplitRatioMode
+                    )
+                    Text(
+                        text = stringResource(R.string.hint_split_ratio),
+                        color = palette.textSecondary,
+                        fontSize = 11.5.sp,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                     )
                     AppleRowDivider()
                     AppleSwitchRow(

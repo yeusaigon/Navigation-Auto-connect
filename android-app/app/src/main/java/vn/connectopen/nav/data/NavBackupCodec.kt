@@ -65,6 +65,7 @@ object NavBackupCodec {
             put("recentAppsCount", s.recentAppsCount)
             put("splitPairEnabled", s.splitPairEnabled)
             put("splitPairShortcutPosition", s.splitPairShortcutPosition.name)
+            put("splitRatioMode", s.splitRatioMode.name)
             put("autoHideByAppEnabled", s.autoHideByAppEnabled)
             put("autoLaunchPairOnBoot", s.autoLaunchPairOnBoot)
             put("bootLaunchDelaySec", s.bootLaunchDelaySec)
@@ -166,6 +167,10 @@ object NavBackupCodec {
                 splitPairShortcutPosition = enumOrDefault(
                     sObj.optString("splitPairShortcutPosition"),
                     defaults.splitPairShortcutPosition
+                ),
+                splitRatioMode = enumOrDefault(
+                    sObj.optString("splitRatioMode"),
+                    defaults.splitRatioMode
                 ),
                 autoHideByAppEnabled = sObj.optBoolean("autoHideByAppEnabled", defaults.autoHideByAppEnabled),
                 autoLaunchPairOnBoot = sObj.optBoolean("autoLaunchPairOnBoot", defaults.autoLaunchPairOnBoot),
