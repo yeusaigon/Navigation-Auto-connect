@@ -1069,4 +1069,86 @@ class NavSettingsTest {
         assertFalse(NavSettings(dockEdge = NavDockEdge.FLOATING, isCollapsed = true).shouldUseSlimEdgeHandle())
         assertFalse(NavSettings(dockEdge = NavDockEdge.BOTTOM, isCollapsed = false).shouldUseSlimEdgeHandle())
     }
+
+    @Test
+    fun `v29 major road filter rejects alleys and minor roads while translating English names to Vietnamese at 50 percent volume`() {
+        assertEquals(0.5f, vn.connectopen.nav.data.RoadSpeechPolicy.ROAD_SPEECH_VOLUME_FRACTION, 0.001f)
+
+        assertTrue(vn.connectopen.nav.data.MajorRoadPolicy.isMajorRoad("trunk", "road", "Quốc lộ 1"))
+        assertTrue(vn.connectopen.nav.data.MajorRoadPolicy.isMajorRoad("primary", "road", "ĐT.763"))
+        assertTrue(vn.connectopen.nav.data.MajorRoadPolicy.isMajorRoad("motorway", "road", "Long Thanh Expressway"))
+        assertFalse(vn.connectopen.nav.data.MajorRoadPolicy.isMajorRoad("residential", "road", "Đường Số 5"))
+        assertFalse(vn.connectopen.nav.data.MajorRoadPolicy.isMajorRoad("service_other", "service_road", "Hẻm 8 Đường số 3"))
+        assertFalse(vn.connectopen.nav.data.MajorRoadPolicy.isMajorRoad(null, null, "Hẻm 42 Quốc lộ 1"))
+        assertFalse(vn.connectopen.nav.data.MajorRoadPolicy.isMajorRoad(null, null, "123/4"))
+        assertFalse(vn.connectopen.nav.data.MajorRoadPolicy.isMajorRoad("trunk", "road", "Ngã Tư Bình Triệu"))
+
+        assertEquals(
+            "Quốc lộ 1 A",
+            vn.connectopen.nav.data.VietnamNavSpeechDictionary.normalizeRoadNameToVietnamese("National Highway 1A")
+        )
+        assertEquals(
+            "Đường Dong Khoi",
+            vn.connectopen.nav.data.VietnamNavSpeechDictionary.normalizeRoadNameToVietnamese("Dong Khoi Street")
+        )
+        assertEquals(
+            "Đại lộ Le Loi",
+            vn.connectopen.nav.data.VietnamNavSpeechDictionary.normalizeRoadNameToVietnamese("Le Loi Boulevard")
+        )
+        assertEquals(
+            "Cao tốc Vo Nguyen Giap",
+            vn.connectopen.nav.data.VietnamNavSpeechDictionary.normalizeRoadNameToVietnamese("Vo Nguyen Giap Expressway")
+        )
+        assertEquals(
+            "Đường tỉnh 763",
+            vn.connectopen.nav.data.VietnamNavSpeechDictionary.normalizeRoadNameToVietnamese("ĐT.763")
+        )
+        assertEquals(
+            "Đang đi trên Quốc lộ 1.",
+            vn.connectopen.nav.data.RoadSpeechPolicy.formatVietnameseMajorRoadSpeech("National Highway 1")
+        )
+        assertEquals(
+            vn.connectopen.nav.data.RoadSpeechPolicy.normalizeKey("QL1"),
+            vn.connectopen.nav.data.RoadSpeechPolicy.normalizeKey("National Highway 1")
+        )
+    }
+
+    @Test
+    fun `v29 trajectory Valhalla matcher and 100m turn confirmation ignore side-street noise`() {
+        val valhallaJson = """
+            {
+              "edges": [
+                {"use": "road", "road_class": "trunk", "length": 0.14, "names": ["QL.13", "Quốc lộ 13"]},
+                {"use": "road", "road_class": "trunk", "length": 0.035, "names": ["Ngã Tư Bình Triệu"]}
+              ],
+              "matched_points": [
+                {"type": "matched", "edge_index": 0},
+                {"type": "matched", "edge_index": 1}
+              ]
+            }
+        """.trimIndent()
+        val parsed = vn.connectopen.nav.data.MajorRoadPolicy.parseValhallaTraceMajorRoadJson(valhallaJson)
+        assertNotNull(parsed)
+        assertTrue(parsed!!.isMajorRoad)
+        assertEquals("Quốc lộ 13", parsed.streetName)
+
+        val tracker = vn.connectopen.nav.data.RoadConfirmationTracker()
+        // Moving along QL1 (~0m -> +115m): locks cleanly after >= 2 hits & >= 100m
+        assertNull(tracker.onCandidateSample("Quốc lộ 1", true, 10.9278, 107.3765).newlyConfirmedToSpeak)
+        val lock = tracker.onCandidateSample("Quốc lộ 1", true, 10.9278, 107.3776) // ~120m east
+        assertEquals("Quốc lộ 1", lock.newlyConfirmedToSpeak)
+
+        // Fleeting side street & intersection cross-street hit while staying straight -> stays quiet
+        assertNull(tracker.onCandidateSample("Hẻm 8", false, 10.9278, 107.3780).newlyConfirmedToSpeak)
+        assertNull(tracker.onCandidateSample("Đường tỉnh 763", true, 10.9278, 107.3782).newlyConfirmedToSpeak)
+        assertNull(tracker.onCandidateSample("Quốc lộ 1", true, 10.9278, 107.3788).newlyConfirmedToSpeak)
+        assertEquals("Quốc lộ 1", tracker.confirmedRoadName)
+
+        // Actually turns onto ĐT.763 and drives ~50m -> not confirmed yet
+        assertNull(tracker.onCandidateSample("Đường tỉnh 763", true, 10.9282, 107.3790).newlyConfirmedToSpeak)
+        assertNull(tracker.onCandidateSample("Đường tỉnh 763", true, 10.92865, 107.3790).newlyConfirmedToSpeak)
+        // Continues past 100m along ĐT.763 -> confirms and speaks!
+        val turned = tracker.onCandidateSample("Đường tỉnh 763", true, 10.9293, 107.3790)
+        assertEquals("Đường tỉnh 763", turned.newlyConfirmedToSpeak)
+    }
 }

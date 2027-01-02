@@ -84,6 +84,7 @@ import vn.connectopen.nav.data.ClockPosition
 import vn.connectopen.nav.data.DrivingFatiguePolicy
 import vn.connectopen.nav.data.HolidayCalendarPolicy
 import vn.connectopen.nav.data.HolidayEmblem
+import vn.connectopen.nav.data.MajorRoadPolicy
 import vn.connectopen.nav.data.NavAction
 import vn.connectopen.nav.data.TimeAnchor
 import vn.connectopen.nav.data.NavAllAppsBehavior
@@ -99,9 +100,11 @@ import vn.connectopen.nav.data.NavSplitPairShortcutPosition
 import vn.connectopen.nav.data.NavThemeMode
 import vn.connectopen.nav.data.NavVisibilityMode
 import vn.connectopen.nav.data.RecentAppsPolicy
+import vn.connectopen.nav.data.RoadConfirmationTracker
 import vn.connectopen.nav.data.RoadLocationFormatter
 import vn.connectopen.nav.data.RoadLocationService
 import vn.connectopen.nav.data.RoadSpeechPolicy
+import vn.connectopen.nav.data.RoadTrackPoint
 import vn.connectopen.nav.data.SpeechTimePolicy
 import vn.connectopen.nav.data.SplitAppPair
 import vn.connectopen.nav.data.TopBannerMode
@@ -175,6 +178,8 @@ class CarNavAccessibilityService : AccessibilityService() {
     private var lastRoadLat: Double? = null
     private var lastRoadLng: Double? = null
     private var lastRoadFetchElapsedMs: Long = 0L
+    private val roadTraceHistory = ArrayDeque<RoadTrackPoint>(6)
+    private val roadConfirmationTracker = RoadConfirmationTracker()
     private var roadFreshUntilMs: Long = 0L
     private var observerJob: Job? = null
 
@@ -207,6 +212,8 @@ class CarNavAccessibilityService : AccessibilityService() {
     private var tts: TextToSpeech? = null
     private var ttsReady: Boolean = false
     private var pendingSpeechText: String? = null
+    private var pendingSpeechVolume: Float = 1.0f
+    private var pendingForceVietnamese: Boolean = false
     private var activeFocusRequest: AudioFocusRequest? = null
 
     private val timeTickReceiver = object : BroadcastReceiver() {
@@ -311,7 +318,10 @@ class CarNavAccessibilityService : AccessibilityService() {
 
     private fun maybeSpeakRoadAnnouncement(streetName: String?, hasStreetName: Boolean) {
         if (!currentSettings.speakRoadChangesEnabled || !hasStreetName) return
-        val clean = streetName?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        val raw = streetName?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        val clean = vn.connectopen.nav.data.VietnamNavSpeechDictionary
+            .normalizeRoadNameToVietnamese(raw)
+            .ifBlank { raw }
         val prefs = getSharedPreferences("nav_road_speech", MODE_PRIVATE)
         val lastStreet = prefs.getString("last_spoken_street", null)
         val lastAtMs = prefs.getLong("last_spoken_at_ms", 0L)
@@ -319,13 +329,16 @@ class CarNavAccessibilityService : AccessibilityService() {
         if (!RoadSpeechPolicy.shouldSpeakRoad(clean, lastStreet, lastAtMs, nowMs)) return
         // Avoid cutting off welcome audio or another active Nav Connect voice prompt
         if (isVoiceBusy()) return
-        val isEnglish = Locale.getDefault().language == "en"
-        val spoken = RoadSpeechPolicy.formatSpokenRoad(clean, isEnglish)
+        val spoken = RoadSpeechPolicy.formatVietnameseMajorRoadSpeech(clean)
         prefs.edit()
             .putString("last_spoken_street", clean)
             .putLong("last_spoken_at_ms", nowMs)
             .apply()
-        speakTextWithDucking(spoken)
+        speakTextWithDucking(
+            text = spoken,
+            volumeFraction = RoadSpeechPolicy.ROAD_SPEECH_VOLUME_FRACTION,
+            forceVietnamese = true
+        )
     }
 
     private fun dismissWifiAlertPill() {
@@ -4384,24 +4397,41 @@ class CarNavAccessibilityService : AccessibilityService() {
         return true
     }
 
-    private fun speakTextWithDucking(text: String) {
+    private fun speakTextWithDucking(
+        text: String,
+        volumeFraction: Float = 1.0f,
+        forceVietnamese: Boolean = false
+    ) {
+        val safeVol = volumeFraction.coerceIn(0.1f, 1.0f)
         val engine = tts
         if (engine != null && ttsReady) {
+            val targetLocale = if (forceVietnamese || Locale.getDefault().language != "en") {
+                Locale("vi", "VN")
+            } else {
+                Locale.US
+            }
+            val langAvail = runCatching { engine.isLanguageAvailable(targetLocale) }.getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
+            if (langAvail >= TextToSpeech.LANG_AVAILABLE) {
+                runCatching { engine.language = targetLocale }
+            }
             requestDuckingFocus()
             val params = Bundle().apply {
                 putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_MUSIC)
+                putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, safeVol)
             }
             engine.speak(text, TextToSpeech.QUEUE_FLUSH, params, "nav_time_chime")
             return
         }
         pendingSpeechText = text
+        pendingSpeechVolume = safeVol
+        pendingForceVietnamese = forceVietnamese
         if (tts == null) {
             tts = TextToSpeech(applicationContext) { status ->
                 if (status == TextToSpeech.SUCCESS) {
-                    val targetLocale = if (Locale.getDefault().language == "en") {
-                        Locale.US
-                    } else {
+                    val targetLocale = if (pendingForceVietnamese || Locale.getDefault().language != "en") {
                         Locale("vi", "VN")
+                    } else {
+                        Locale.US
                     }
                     val res = tts?.setLanguage(targetLocale)
                     if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
@@ -4422,9 +4452,13 @@ class CarNavAccessibilityService : AccessibilityService() {
                     })
                     ttsReady = true
                     val queued = pendingSpeechText
+                    val queuedVol = pendingSpeechVolume
+                    val queuedForceVi = pendingForceVietnamese
                     pendingSpeechText = null
+                    pendingSpeechVolume = 1.0f
+                    pendingForceVietnamese = false
                     if (!queued.isNullOrBlank()) {
-                        mainHandler.post { speakTextWithDucking(queued) }
+                        mainHandler.post { speakTextWithDucking(queued, queuedVol, queuedForceVi) }
                     }
                 }
             }
@@ -4577,7 +4611,37 @@ class CarNavAccessibilityService : AccessibilityService() {
         }
         val needsRoad = currentSettings.speakRoadChangesEnabled
         if (!needsRoad) return
-        if (!force && !RoadLocationFormatter.shouldFetchNewRoad(
+
+        // Accumulate high-accuracy GPS trajectory breadcrumbs for Valhalla map-matching
+        val acc = if (location.hasAccuracy()) location.accuracy else 40f
+        if (acc <= 50f) {
+            val prevPt = roadTraceHistory.lastOrNull()
+            val gapSincePrevMs = if (prevPt != null) elapsedNow - prevPt.timeMs else 0L
+            if (prevPt != null && gapSincePrevMs > 120_000L) {
+                roadTraceHistory.clear()
+                roadConfirmationTracker.reset()
+            }
+            val distFromPrev = prevPt?.let {
+                RoadLocationFormatter.distanceMeters(it.lat, it.lng, location.latitude, location.longitude)
+            } ?: Double.MAX_VALUE
+            if (distFromPrev >= 18.0) {
+                roadTraceHistory.addLast(
+                    RoadTrackPoint(
+                        lat = location.latitude,
+                        lng = location.longitude,
+                        accuracyM = acc,
+                        bearingDeg = if (location.hasBearing()) location.bearing else null,
+                        speedMps = if (location.hasSpeed()) location.speed else null,
+                        timeMs = elapsedNow
+                    )
+                )
+                while (roadTraceHistory.size > 5) {
+                    roadTraceHistory.removeFirst()
+                }
+            }
+        }
+
+        if (!force && !MajorRoadPolicy.shouldFetchMajorRoad(
                 lastLat = lastRoadLat,
                 lastLng = lastRoadLng,
                 curLat = location.latitude,
@@ -4591,24 +4655,50 @@ class CarNavAccessibilityService : AccessibilityService() {
         lastRoadLat = location.latitude
         lastRoadLng = location.longitude
         lastRoadFetchElapsedMs = elapsedNow
+        val traceSnapshot = roadTraceHistory.toList()
 
         serviceScope.launch(Dispatchers.IO) {
             val info = RoadLocationService.resolveRoadInfo(
                 applicationContext,
                 location.latitude,
-                location.longitude
+                location.longitude,
+                traceSnapshot
             ) ?: return@launch
-            val changed = !info.displayLabel.equals(currentRoadLabel, ignoreCase = true)
+
+            val trackResult = if (force && info.isMajorRoad && !info.streetName.isNullOrBlank()) {
+                vn.connectopen.nav.data.RoadConfirmationResult(
+                    confirmedRoadName = info.streetName,
+                    newlyConfirmedToSpeak = info.streetName
+                )
+            } else {
+                roadConfirmationTracker.onCandidateSample(
+                    roadName = info.streetName,
+                    isMajorRoad = info.isMajorRoad,
+                    lat = location.latitude,
+                    lng = location.longitude
+                )
+            }
+
+            val displayToSave = trackResult.confirmedRoadName
+                ?.uppercase(Locale("vi", "VN"))
+                ?: info.displayLabel.takeIf { info.isMajorRoad }
+            val changed = displayToSave != null && !displayToSave.equals(currentRoadLabel, ignoreCase = true)
+
             withContext(Dispatchers.Main.immediate) {
-                currentRoadLabel = info.displayLabel
-                if (changed) {
-                    roadFreshUntilMs = System.currentTimeMillis() + 5_000L
-                    preferHolidayPhase = false
+                if (displayToSave != null) {
+                    currentRoadLabel = displayToSave
+                    if (changed) {
+                        roadFreshUntilMs = System.currentTimeMillis() + 5_000L
+                        preferHolidayPhase = false
+                    }
                 }
-                maybeSpeakRoadAnnouncement(info.streetName, info.hasStreetName)
+                val toSpeak = trackResult.newlyConfirmedToSpeak
+                if (!toSpeak.isNullOrBlank()) {
+                    maybeSpeakRoadAnnouncement(toSpeak, hasStreetName = true)
+                }
             }
             if (changed) {
-                prefsStore.saveRoadLabel(info.displayLabel)
+                prefsStore.saveRoadLabel(displayToSave)
             }
         }
     }

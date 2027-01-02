@@ -76,10 +76,10 @@
     <string name="top_banner_off">Tắt (Chỉ hiện 1 tầng)</string>
     <string name="slider_clock_flip_sec">Đổi Đường ↔ Ngày lễ khi trùng ngày: %1$d giây</string>
     <string name="section_clock_road_voice">Đồng hồ điện tử, Đọc tên đường, Ngày lễ &amp; Báo giờ</string>
-    <string name="toggle_speak_road_changes">Đọc tên đường bằng giọng nói</string>
-    <string name="hint_speak_road_changes">Không hiển thị tên đường cạnh đồng hồ nữa; tự đọc khi sang con đường mới, hoặc 60 phút nhắc lại 1 lần nếu vẫn đi trên đường cũ.</string>
+    <string name="toggle_speak_road_changes">Đọc tên đường chính bằng giọng nói (Tiếng Việt · 50% âm lượng)</string>
+    <string name="hint_speak_road_changes">Chỉ đọc đường chính lớn (Quốc lộ, Đại lộ, Tỉnh lộ) theo quỹ đạo GPS sau khi rẽ &amp; đi thẳng ~100 m; bỏ qua hẻm/đường nhánh, hoàn toàn tiếng Việt ở mức 50% âm lượng đang mở.</string>
     <string name="road_live_summary">Đoạn đường đang lưu: %1$s</string>
-    <string name="road_waiting_summary">Chưa có tên đường (bật GPS và lái xe ~80 m)</string>
+    <string name="road_waiting_summary">Chưa có đường chính (bật GPS &amp; đi thẳng ~100 m)</string>
     <string name="btn_refresh_road">Cập nhật vị trí</string>
     <string name="btn_grant_road_location">Cấp quyền GPS để tự đọc tên đường đang đi qua</string>
     <string name="toggle_half_hour_voice">Đọc giờ bằng giọng nói mỗi nửa giờ (:30)</string>

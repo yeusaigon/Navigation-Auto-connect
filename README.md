@@ -2,6 +2,11 @@
 
 Thanh điều hướng buồng lái trong suốt `0%` & **Car Launcher động XL7** dành cho **đầu màn hình Android trên xe hơi**, thuộc hệ sinh thái **Connect Open** (`Phan Minh Trí`).
 
+## Tính năng nổi bật (`v29` — Build 29)
+- **Chỉ đọc đường chính lớn bám sát quỹ đạo GPS (`MajorRoadPolicy` + Valhalla `/trace_attributes`):** Sử dụng chuỗi tọa độ GPS liên tục (`2–5` điểm) bám khớp theo tuyến đường thẳng (tương tự luồng Google Maps), **chỉ đọc các tuyến chính lớn** (`Quốc lộ`, `Cao tốc`, `Đại lộ`, `Đường tỉnh`, `Tỉnh lộ`, `Vành đai`, đường trục `primary/secondary/trunk`) và loại bỏ hoàn toàn hẻm, ngõ, đường gom, đường số nhỏ và nút giao ngắn khi đang đi thẳng.
+- **Xác nhận rẽ đủ `100 m` trước khi đọc đường mới (`RoadConfirmationTracker`):** Khi rẽ từ đường lớn sang tuyến đường lớn khác, hệ thống chỉ đọc tên đường mới sau khi xe đi ổn định trên tuyến mới đủ **`>= 100 m`** (`>= 2` điểm GPS liên tiếp), tránh đọc nhầm đường cắt ngang tại ngã tư.
+- **Thống nhất 100% tiếng Việt & Âm lượng đọc đường `50%` (`KEY_PARAM_VOLUME = 0.5f`):** Chuẩn hóa toàn bộ tên tiếng Anh (`National Highway → Quốc lộ`, `Expressway → Cao tốc`, `Boulevard → Đại lộ`, `Street/Road → Đường`, `Bridge → Cầu`) và từ viết tắt (`QL1A → Quốc lộ 1 A`, `ĐT.763 → Đường tỉnh 763`, `Đ. 3/2 → Đường 3 tháng 2`), luôn đọc tiếng Việt ở mức **50% âm lượng** so với nhạc/radio đang phát.
+
 ## Tính năng nổi bật (`v28` — Build 28)
 - **Gọn gàng Cài đặt:** Bỏ khung **Xem trước trực tiếp (`LivePreviewCard`)** để danh sách cài đặt rộng thoáng trên màn hình xe hơi.
 - **Sửa lỗi chia đôi `70/30` tự quay về `50/50`:** Chuyển sang cử chỉ **giữ (`110ms`) → kéo mượt (`480ms`) → dừng (`140ms`)** theo đúng ngưỡng `DividerSnapAlgorithm` (`73%`/`77%`/`81%` trên 3 lần thử), dùng kích thước màn hình thực, bổ sung fallback dò khe hở giữa 2 cửa sổ ứng dụng (cho đầu xe TS10/FYT/Teyes không khai báo `TYPE_SPLIT_SCREEN_DIVIDER`), và tự kiểm tra lại sau khi thả tay.

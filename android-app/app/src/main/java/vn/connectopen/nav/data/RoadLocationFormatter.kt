@@ -172,26 +172,29 @@ object RoadLocationFormatter {
 data class RoadInfo(
     val displayLabel: String,
     val streetName: String?,
-    val hasStreetName: Boolean
+    val hasStreetName: Boolean,
+    val roadClass: String? = null,
+    val isMajorRoad: Boolean = false
 )
 
 /**
  * Pure Kotlin policy for speaking road changes via TTS instead of crowding the clock HUD.
- * - Speaks immediately when entering a genuinely new street name.
+ * - Speaks only confirmed major roads strictly in Vietnamese at 50% playback volume.
  * - Repeats the same street at most once every 60 minutes.
  */
 object RoadSpeechPolicy {
     const val SAME_ROAD_REPEAT_MS = 60L * 60_000L
+    const val ROAD_SPEECH_VOLUME_FRACTION = 0.5f
 
     private val CLEAN_PREFIX_REGEX = Regex(
-        "^(đường|phố|đại lộ|quốc lộ|tỉnh lộ)\\s+",
+        "^(đường\\s+tỉnh|đường\\s+huyện|đường|phố|đại\\s+lộ|quốc\\s+lộ|tỉnh\\s+lộ|hương\\s+lộ|cao\\s+tốc|xa\\s+lộ|vành\\s+đai|cầu\\s+vượt|cầu|hầm\\s+chui|hầm)\\s+",
         RegexOption.IGNORE_CASE
     )
 
     fun normalizeKey(rawStreet: String?): String {
-        val trimmed = rawStreet?.trim().orEmpty()
-        if (trimmed.isEmpty()) return ""
-        return trimmed
+        val vietnamese = VietnamNavSpeechDictionary.normalizeRoadNameToVietnamese(rawStreet)
+        if (vietnamese.isEmpty()) return ""
+        return vietnamese
             .replace(CLEAN_PREFIX_REGEX, "")
             .replace(Regex("\\s+"), " ")
             .lowercase(Locale("vi", "VN"))
@@ -221,5 +224,11 @@ object RoadSpeechPolicy {
         } else {
             "Đang đi trên đường $clean."
         }
+    }
+
+    fun formatVietnameseMajorRoadSpeech(rawStreetName: String): String {
+        val normalized = VietnamNavSpeechDictionary.normalizeRoadNameToVietnamese(rawStreetName)
+        val clean = normalized.ifBlank { rawStreetName.trim() }
+        return formatSpokenRoad(clean, isEnglish = false)
     }
 }
