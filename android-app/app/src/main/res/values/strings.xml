@@ -76,8 +76,8 @@
     <string name="top_banner_off">Tắt (Chỉ hiện 1 tầng)</string>
     <string name="slider_clock_flip_sec">Đổi Đường ↔ Ngày lễ khi trùng ngày: %1$d giây</string>
     <string name="section_clock_road_voice">Đồng hồ điện tử, Đọc tên đường, Ngày lễ &amp; Báo giờ</string>
-    <string name="toggle_speak_road_changes">Đọc tên đường chính bằng giọng nói (Tiếng Việt · 50% âm lượng)</string>
-    <string name="hint_speak_road_changes">Chỉ đọc đường chính lớn (Quốc lộ, Đại lộ, Tỉnh lộ) theo quỹ đạo GPS sau khi rẽ &amp; đi thẳng ~100 m; bỏ qua hẻm/đường nhánh, hoàn toàn tiếng Việt ở mức 50% âm lượng đang mở.</string>
+    <string name="toggle_speak_road_changes" formatted="false">Đọc tên đường chính bằng giọng nói (Tiếng Việt · 50% âm lượng)</string>
+    <string name="hint_speak_road_changes" formatted="false">Hợp nhất vệ tinh GNSS, la bàn/con quay, Wi-Fi, Bluetooth &amp; đa bộ máy bản đồ (Valhalla + OSRM + bộ nhớ offline); chỉ đọc đường chính lớn sau khi rẽ ~100 m bằng tiếng Việt ở 50% âm lượng.</string>
     <string name="road_live_summary">Đoạn đường đang lưu: %1$s</string>
     <string name="road_waiting_summary">Chưa có đường chính (bật GPS &amp; đi thẳng ~100 m)</string>
     <string name="btn_refresh_road">Cập nhật vị trí</string>

@@ -76,8 +76,8 @@
     <string name="top_banner_off">Off (1-tier only)</string>
     <string name="slider_clock_flip_sec">Alternate Road ↔ Holiday every: %1$ds</string>
     <string name="section_clock_road_voice">Digital Clock, Spoken Street Name, Holidays &amp; Chime</string>
-    <string name="toggle_speak_road_changes">Speak major roads in Vietnamese (50% volume)</string>
-    <string name="hint_speak_road_changes">Follows GPS trajectory on major highways/arterials, ignores side alleys, confirms ~100 m after turning, and speaks strictly in Vietnamese at 50% volume.</string>
+    <string name="toggle_speak_road_changes" formatted="false">Speak major roads in Vietnamese (50% volume)</string>
+    <string name="hint_speak_road_changes" formatted="false">Fuses multi-GNSS satellites, inertial compass/gyro, Wi-Fi, Bluetooth &amp; Valhalla+OSRM+offline cache; announces major roads strictly in Vietnamese at 50% volume ~100 m after turning.</string>
     <string name="road_live_summary">Confirmed major road: %1$s</string>
     <string name="road_waiting_summary">Waiting for major road GPS lock (~100 m travel)</string>
     <string name="btn_refresh_road">Refresh GPS</string>

@@ -10,6 +10,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.location.GnssStatus
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.wifi.ScanResult
@@ -32,6 +37,7 @@ import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Build
@@ -84,7 +90,9 @@ import vn.connectopen.nav.data.ClockPosition
 import vn.connectopen.nav.data.DrivingFatiguePolicy
 import vn.connectopen.nav.data.HolidayCalendarPolicy
 import vn.connectopen.nav.data.HolidayEmblem
+import vn.connectopen.nav.data.HardwareTelemetrySnapshot
 import vn.connectopen.nav.data.MajorRoadPolicy
+import vn.connectopen.nav.data.MultiSourceRoadFusion
 import vn.connectopen.nav.data.NavAction
 import vn.connectopen.nav.data.TimeAnchor
 import vn.connectopen.nav.data.NavAllAppsBehavior
@@ -103,6 +111,7 @@ import vn.connectopen.nav.data.RecentAppsPolicy
 import vn.connectopen.nav.data.RoadConfirmationTracker
 import vn.connectopen.nav.data.RoadLocationFormatter
 import vn.connectopen.nav.data.RoadLocationService
+import vn.connectopen.nav.data.RoadSpatialCache
 import vn.connectopen.nav.data.RoadSpeechPolicy
 import vn.connectopen.nav.data.RoadTrackPoint
 import vn.connectopen.nav.data.SpeechTimePolicy
@@ -178,8 +187,20 @@ class CarNavAccessibilityService : AccessibilityService() {
     private var lastRoadLat: Double? = null
     private var lastRoadLng: Double? = null
     private var lastRoadFetchElapsedMs: Long = 0L
-    private val roadTraceHistory = ArrayDeque<RoadTrackPoint>(6)
+    private val roadTraceHistory = ArrayDeque<RoadTrackPoint>(8)
     private val roadConfirmationTracker = RoadConfirmationTracker()
+    private val roadSpatialCache = RoadSpatialCache()
+    private var roadSpatialCacheLoaded = false
+    private var gnssStatusCallback: GnssStatus.Callback? = null
+    private var sensorEventListener: SensorEventListener? = null
+    private var gnssSatellitesUsed: Int = 0
+    private var gnssAvgCn0DbHz: Float = 0f
+    private var hardwareCompassHeadingDeg: Float? = null
+    private var hardwareYawRateDegPerSec: Float = 0f
+    private val latestAccel = FloatArray(3)
+    private val latestMag = FloatArray(3)
+    private var hasAccelSample = false
+    private var hasMagSample = false
     private var roadFreshUntilMs: Long = 0L
     private var observerJob: Job? = null
 
@@ -4539,6 +4560,157 @@ class CarNavAccessibilityService : AccessibilityService() {
             }
         }
         locationListening = registered
+        registerMultiHardwareSensors(lm)
+        ensureRoadSpatialCacheLoaded()
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun registerMultiHardwareSensors(lm: LocationManager) {
+        // 1. Live GNSS satellite count & CN0 signal telemetry (API 26+)
+        if (gnssStatusCallback == null &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        ) {
+            val cb = object : GnssStatus.Callback() {
+                override fun onSatelliteStatusChanged(status: GnssStatus) {
+                    var used = 0
+                    var cn0Sum = 0f
+                    for (i in 0 until status.satelliteCount) {
+                        if (status.usedInFix(i)) {
+                            used++
+                            cn0Sum += status.getCn0DbHz(i)
+                        }
+                    }
+                    gnssSatellitesUsed = used
+                    gnssAvgCn0DbHz = if (used > 0) cn0Sum / used else 0f
+                }
+            }
+            val ok = runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    lm.registerGnssStatusCallback(mainExecutor, cb)
+                } else {
+                    @Suppress("DEPRECATION")
+                    lm.registerGnssStatusCallback(cb, mainHandler)
+                }
+            }.getOrDefault(false)
+            if (ok) gnssStatusCallback = cb
+        }
+
+        // 2. Inertial compass & gyroscope heading fusion (helps under bridges / low speed)
+        if (sensorEventListener == null) {
+            val sm = getSystemService(SENSOR_SERVICE) as? SensorManager ?: return
+            val listener = object : SensorEventListener {
+                private val rotMatrix = FloatArray(9)
+                private val orientation = FloatArray(3)
+                override fun onSensorChanged(event: SensorEvent?) {
+                    val ev = event ?: return
+                    when (ev.sensor.type) {
+                        Sensor.TYPE_ROTATION_VECTOR -> {
+                            SensorManager.getRotationMatrixFromVector(rotMatrix, ev.values)
+                            SensorManager.getOrientation(rotMatrix, orientation)
+                            val azDeg = Math.toDegrees(orientation[0].toDouble()).toFloat()
+                            hardwareCompassHeadingDeg = ((azDeg % 360f) + 360f) % 360f
+                        }
+                        Sensor.TYPE_ACCELEROMETER -> {
+                            System.arraycopy(ev.values, 0, latestAccel, 0, 3)
+                            hasAccelSample = true
+                            updateFallbackCompass()
+                        }
+                        Sensor.TYPE_MAGNETIC_FIELD -> {
+                            System.arraycopy(ev.values, 0, latestMag, 0, 3)
+                            hasMagSample = true
+                            updateFallbackCompass()
+                        }
+                        Sensor.TYPE_GYROSCOPE -> {
+                            // Z-axis yaw angular velocity in deg/sec
+                            hardwareYawRateDegPerSec = Math.toDegrees(ev.values[2].toDouble()).toFloat()
+                        }
+                    }
+                }
+
+                private fun updateFallbackCompass() {
+                    if (!hasAccelSample || !hasMagSample) return
+                    if (SensorManager.getRotationMatrix(rotMatrix, null, latestAccel, latestMag)) {
+                        SensorManager.getOrientation(rotMatrix, orientation)
+                        val azDeg = Math.toDegrees(orientation[0].toDouble()).toFloat()
+                        hardwareCompassHeadingDeg = ((azDeg % 360f) + 360f) % 360f
+                    }
+                }
+
+                override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+            }
+            var attached = false
+            val rotSensor = sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
+            if (rotSensor != null) {
+                attached = runCatching { sm.registerListener(listener, rotSensor, SensorManager.SENSOR_DELAY_UI) }.getOrDefault(false)
+            } else {
+                val acc = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+                val mag = sm.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)
+                if (acc != null && mag != null) {
+                    val a = runCatching { sm.registerListener(listener, acc, SensorManager.SENSOR_DELAY_UI) }.getOrDefault(false)
+                    val m = runCatching { sm.registerListener(listener, mag, SensorManager.SENSOR_DELAY_UI) }.getOrDefault(false)
+                    attached = a && m
+                }
+            }
+            sm.getDefaultSensor(Sensor.TYPE_GYROSCOPE)?.let { gyro ->
+                if (runCatching { sm.registerListener(listener, gyro, SensorManager.SENSOR_DELAY_UI) }.getOrDefault(false)) {
+                    attached = true
+                }
+            }
+            if (attached) sensorEventListener = listener
+        }
+    }
+
+    private fun unregisterMultiHardwareSensors(lm: LocationManager?) {
+        gnssStatusCallback?.let { cb ->
+            runCatching { lm?.unregisterGnssStatusCallback(cb) }
+        }
+        gnssStatusCallback = null
+        sensorEventListener?.let { listener ->
+            val sm = getSystemService(SENSOR_SERVICE) as? SensorManager
+            runCatching { sm?.unregisterListener(listener) }
+        }
+        sensorEventListener = null
+    }
+
+    private fun ensureRoadSpatialCacheLoaded() {
+        if (roadSpatialCacheLoaded) return
+        roadSpatialCacheLoaded = true
+        val raw = getSharedPreferences("nav_major_road_cache", MODE_PRIVATE).getString("tiles_json", null)
+        roadSpatialCache.loadFromJson(raw)
+    }
+
+    private fun persistRoadSpatialCache() {
+        getSharedPreferences("nav_major_road_cache", MODE_PRIVATE)
+            .edit()
+            .putString("tiles_json", roadSpatialCache.toJson())
+            .apply()
+    }
+
+    private fun isBluetoothCarConnectedSafe(): Boolean {
+        return runCatching {
+            val am = getSystemService(AUDIO_SERVICE) as? AudioManager ?: return@runCatching false
+            val devices = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+            devices.any { dev ->
+                dev.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+                    dev.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                    (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && dev.type == AudioDeviceInfo.TYPE_BLE_HEADSET)
+            }
+        }.getOrDefault(false)
+    }
+
+    private fun captureHardwareTelemetry(): HardwareTelemetrySnapshot {
+        val (wifiOk, _) = readWifiState()
+        val isMapFg = RecentAppsPolicy.isMapPackage(activeForegroundAppPkg.orEmpty())
+        return HardwareTelemetrySnapshot(
+            gnssSatellitesUsed = gnssSatellitesUsed,
+            gnssAvgCn0DbHz = gnssAvgCn0DbHz,
+            compassHeadingDeg = hardwareCompassHeadingDeg,
+            yawRateDegPerSec = hardwareYawRateDegPerSec,
+            hasValidatedInternet = hasValidatedInternet(),
+            wifiConnected = wifiOk,
+            bluetoothCarConnected = isBluetoothCarConnectedSafe(),
+            isNavigationAppForeground = isMapFg
+        )
     }
 
     private fun isHighPrecisionProvider(provider: String?): Boolean {
@@ -4558,6 +4730,7 @@ class CarNavAccessibilityService : AccessibilityService() {
         }
         locationListener = null
         locationListening = false
+        unregisterMultiHardwareSensors(lm)
     }
 
     fun refreshRoadAsync(force: Boolean) {
@@ -4611,11 +4784,35 @@ class CarNavAccessibilityService : AccessibilityService() {
         }
         val needsRoad = currentSettings.speakRoadChangesEnabled
         if (!needsRoad) return
+        ensureRoadSpatialCacheLoaded()
+        val telemetry = captureHardwareTelemetry()
 
-        // Accumulate high-accuracy GPS trajectory breadcrumbs for Valhalla map-matching
+        // Suppress indoor/garage Wi-Fi stationary jitter when GNSS is weak and vehicle is parked
+        val liveSpeed = if (location.hasSpeed()) location.speed else null
+        if (!force && MultiSourceRoadFusion.isIndoorWifiStationaryJitter(liveSpeed, telemetry)) {
+            return
+        }
+
+        // Accumulate kinematically-validated GPS trajectory breadcrumbs for Valhalla + OSRM map-matching
         val acc = if (location.hasAccuracy()) location.accuracy else 40f
-        if (acc <= 50f) {
-            val prevPt = roadTraceHistory.lastOrNull()
+        val prevPt = roadTraceHistory.lastOrNull()
+        val fusedHeading = MultiSourceRoadFusion.resolveFusedHeadingDeg(
+            gpsBearingDeg = if (location.hasBearing()) location.bearing else null,
+            gpsSpeedMps = liveSpeed,
+            prevPoint = prevPt,
+            curLat = location.latitude,
+            curLng = location.longitude,
+            compassHeadingDeg = telemetry.compassHeadingDeg
+        )
+        if (MultiSourceRoadFusion.isPlausibleKinematicFix(
+                prev = prevPt,
+                curLat = location.latitude,
+                curLng = location.longitude,
+                curTimeMs = elapsedNow,
+                accuracyM = acc,
+                telemetry = telemetry
+            )
+        ) {
             val gapSincePrevMs = if (prevPt != null) elapsedNow - prevPt.timeMs else 0L
             if (prevPt != null && gapSincePrevMs > 120_000L) {
                 roadTraceHistory.clear()
@@ -4630,12 +4827,12 @@ class CarNavAccessibilityService : AccessibilityService() {
                         lat = location.latitude,
                         lng = location.longitude,
                         accuracyM = acc,
-                        bearingDeg = if (location.hasBearing()) location.bearing else null,
-                        speedMps = if (location.hasSpeed()) location.speed else null,
+                        bearingDeg = fusedHeading,
+                        speedMps = liveSpeed,
                         timeMs = elapsedNow
                     )
                 )
-                while (roadTraceHistory.size > 5) {
+                while (roadTraceHistory.size > 6) {
                     roadTraceHistory.removeFirst()
                 }
             }
@@ -4659,10 +4856,13 @@ class CarNavAccessibilityService : AccessibilityService() {
 
         serviceScope.launch(Dispatchers.IO) {
             val info = RoadLocationService.resolveRoadInfo(
-                applicationContext,
-                location.latitude,
-                location.longitude,
-                traceSnapshot
+                context = applicationContext,
+                lat = location.latitude,
+                lng = location.longitude,
+                trace = traceSnapshot,
+                telemetry = telemetry,
+                fusedHeadingDeg = fusedHeading,
+                spatialCache = roadSpatialCache
             ) ?: return@launch
 
             val trackResult = if (force && info.isMajorRoad && !info.streetName.isNullOrBlank()) {
@@ -4677,6 +4877,16 @@ class CarNavAccessibilityService : AccessibilityService() {
                     lat = location.latitude,
                     lng = location.longitude
                 )
+            }
+
+            if (trackResult.newlyConfirmedToSpeak != null) {
+                roadSpatialCache.recordConfirmedMajorRoad(
+                    location.latitude,
+                    location.longitude,
+                    trackResult.newlyConfirmedToSpeak,
+                    info.roadClass
+                )
+                persistRoadSpatialCache()
             }
 
             val displayToSave = trackResult.confirmedRoadName

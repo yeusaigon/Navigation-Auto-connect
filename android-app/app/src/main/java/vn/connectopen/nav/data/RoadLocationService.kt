@@ -11,18 +11,24 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
 import kotlin.coroutines.resume
+import kotlin.math.roundToInt
 
 /**
- * Resolves automotive road names anchored to GPS driving trajectory (like Google Maps map-matching):
- * 1. Valhalla `/trace_attributes` (`walk_or_snap`) along the last 2–5 GPS points -> inspects `road_class`
- *    to lock onto straight major highways (`motorway`, `trunk`, `primary`, `secondary`) and reject side alleys.
- * 2. OpenStreetMap Nominatim (`zoom=16&extratags=1`) checking `category="highway"` road tier.
- * 3. Android platform Geocoder candidate scoring as offline fallback, prioritizing major highway prefixes.
+ * Multi-engine, multi-sensor automotive road resolver:
+ * 1. Online (when validated internet exists):
+ *    - Valhalla `/trace_attributes` (`walk_or_snap`) using the recent 2–6 GPS breadcrumbs + fused heading
+ *      (`edge.begin_heading`, `edge.end_heading`, `edge.road_class`, `matched.distance_from_trace_point`)
+ *      to stay locked onto straight major highways and reject perpendicular side streets.
+ *    - OSRM bearing-constrained `/nearest?bearings={heading},40` cross-checked with
+ *      OpenStreetMap Nominatim (`zoom=16&extratags=1`) highway class inspection.
+ * 2. Offline / Dead-zone instant fallback (0ms network wait when offline):
+ *    - Local `RoadSpatialCache` remembering confirmed major-road cells (~140 m grid).
+ *    - Android platform `Geocoder` candidate scoring prioritizing Vietnamese major highways.
  */
 object RoadLocationService {
 
     private const val VALHALLA_TRACE_URL = "https://valhalla1.openstreetmap.de/trace_attributes"
-    private const val USER_AGENT = "NavConnect/29 (https://github.com/yeusaigon/Navigation-Auto-connect)"
+    private const val USER_AGENT = "NavConnect/30 (https://github.com/yeusaigon/Navigation-Auto-connect)"
 
     suspend fun resolveRoadLabel(context: Context, lat: Double, lng: Double): String? =
         resolveRoadInfo(context, lat, lng)?.displayLabel
@@ -31,23 +37,68 @@ object RoadLocationService {
         context: Context,
         lat: Double,
         lng: Double,
-        trace: List<RoadTrackPoint> = emptyList()
+        trace: List<RoadTrackPoint> = emptyList(),
+        telemetry: HardwareTelemetrySnapshot = HardwareTelemetrySnapshot(),
+        fusedHeadingDeg: Float? = null,
+        spatialCache: RoadSpatialCache? = null
     ): RoadInfo? {
-        if (trace.size >= 2) {
-            fetchValhallaTraceMatch(trace)?.let { return it }
+        if (telemetry.hasValidatedInternet) {
+            if (trace.size >= 2) {
+                fetchValhallaTraceMatch(trace, fusedHeadingDeg)?.let { match ->
+                    if (match.isMajorRoad && !match.streetName.isNullOrBlank()) {
+                        spatialCache?.recordConfirmedMajorRoad(lat, lng, match.streetName, match.roadClass)
+                    }
+                    return match
+                }
+            }
+
+            // Cross-check Nominatim highway tier with bearing-constrained OSRM nearest
+            val nominatim = fetchNominatimWithClass(lat, lng)
+            if (nominatim != null && nominatim.isMajorRoad && !nominatim.streetName.isNullOrBlank()) {
+                spatialCache?.recordConfirmedMajorRoad(lat, lng, nominatim.streetName, nominatim.roadClass)
+                return nominatim
+            }
+
+            if (fusedHeadingDeg != null) {
+                val osrm = fetchOsrmNearestBearing(lat, lng, fusedHeadingDeg)
+                if (osrm != null && osrm.isMajorRoad && !osrm.streetName.isNullOrBlank()) {
+                    // Only override a known residential Nominatim hit if OSRM specifically snaps to an explicit highway
+                    val nominatimExplicitMinor = nominatim != null && !nominatim.roadClass.isNullOrBlank() && !nominatim.isMajorRoad
+                    val osrmIsExplicitHighway = osrm.streetName.startsWith("Quốc lộ", true) ||
+                        osrm.streetName.startsWith("Cao tốc", true) ||
+                        osrm.streetName.startsWith("Đại lộ", true) ||
+                        osrm.streetName.startsWith("Đường tỉnh", true) ||
+                        osrm.streetName.startsWith("Tỉnh lộ", true)
+                    if (!nominatimExplicitMinor || osrmIsExplicitHighway) {
+                        spatialCache?.recordConfirmedMajorRoad(lat, lng, osrm.streetName, osrm.roadClass)
+                        return osrm
+                    }
+                }
+            }
+
+            if (nominatim != null) return nominatim
         }
-        fetchNominatimWithClass(lat, lng)?.let { return it }
+
+        // Offline or dead-zone fast path: local major-road spatial cache -> platform Geocoder
+        spatialCache?.lookupNearest(lat, lng)?.let { return it }
         return tryPlatformGeocoder(context, lat, lng)
     }
 
-    private fun fetchValhallaTraceMatch(trace: List<RoadTrackPoint>): RoadInfo? {
-        val recent = trace.takeLast(5)
+    private fun fetchValhallaTraceMatch(
+        trace: List<RoadTrackPoint>,
+        vehicleHeadingDeg: Float?
+    ): RoadInfo? {
+        val recent = trace.takeLast(6)
         if (recent.size < 2) return null
         var conn: HttpURLConnection? = null
         return try {
             val shapeArr = JSONArray()
             for (pt in recent) {
-                shapeArr.put(JSONObject().put("lat", pt.lat).put("lon", pt.lng))
+                val item = JSONObject().put("lat", pt.lat).put("lon", pt.lng)
+                if (pt.bearingDeg != null && pt.bearingDeg in 0f..360f) {
+                    item.put("heading", pt.bearingDeg.roundToInt())
+                }
+                shapeArr.put(item)
             }
             val payload = JSONObject()
                 .put("shape", shapeArr)
@@ -56,8 +107,8 @@ object RoadLocationService {
                 .put(
                     "trace_options",
                     JSONObject()
-                        .put("search_radius", 55)
-                        .put("gps_accuracy", 25)
+                        .put("search_radius", 50)
+                        .put("gps_accuracy", 22)
                 )
                 .put(
                     "filters",
@@ -69,7 +120,10 @@ object RoadLocationService {
                                 .put("edge.road_class")
                                 .put("edge.use")
                                 .put("edge.length")
+                                .put("edge.begin_heading")
+                                .put("edge.end_heading")
                                 .put("matched.edge_index")
+                                .put("matched.distance_from_trace_point")
                                 .put("matched.type")
                         )
                         .put("action", "include")
@@ -77,8 +131,8 @@ object RoadLocationService {
 
             conn = (URL(VALHALLA_TRACE_URL).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                connectTimeout = 4_000
-                readTimeout = 4_500
+                connectTimeout = 3_500
+                readTimeout = 4_000
                 doOutput = true
                 useCaches = false
                 setRequestProperty("Content-Type", "application/json")
@@ -89,7 +143,29 @@ object RoadLocationService {
             }
             if (conn.responseCode !in 200..299) return null
             val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            MajorRoadPolicy.parseValhallaTraceMajorRoadJson(body)
+            MajorRoadPolicy.parseValhallaTraceMajorRoadJson(body, vehicleHeadingDeg)
+        } catch (_: Exception) {
+            null
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    private fun fetchOsrmNearestBearing(lat: Double, lng: Double, headingDeg: Float): RoadInfo? {
+        val h = (((headingDeg % 360f) + 360f) % 360f).roundToInt() % 360
+        val urlStr = "https://router.project-osrm.org/nearest/v1/driving/$lng,$lat?number=3&bearings=$h,40"
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 3_500
+                readTimeout = 3_500
+                useCaches = false
+                setRequestProperty("User-Agent", USER_AGENT)
+            }
+            if (conn.responseCode !in 200..299) return null
+            val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            MultiSourceRoadFusion.parseOsrmNearestMajorRoadJson(body)
         } catch (_: Exception) {
             null
         } finally {
@@ -104,8 +180,8 @@ object RoadLocationService {
         return try {
             conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
-                connectTimeout = 4_500
-                readTimeout = 4_500
+                connectTimeout = 4_000
+                readTimeout = 4_000
                 useCaches = false
                 setRequestProperty("User-Agent", USER_AGENT)
             }

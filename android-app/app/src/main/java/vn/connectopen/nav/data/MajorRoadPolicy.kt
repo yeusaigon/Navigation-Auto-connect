@@ -343,36 +343,46 @@ object MajorRoadPolicy {
 
     /**
      * Parses Valhalla `/trace_attributes` response along the recent GPS trace,
-     * choosing the matched forward major road edge (ignoring short intersections/side spurs).
+     * choosing the matched forward major road edge aligned with vehicleHeadingDeg
+     * (rejecting perpendicular intersection snaps, far-off snaps, and short side spurs).
      */
-    fun parseValhallaTraceMajorRoadJson(jsonText: String): RoadInfo? {
+    fun parseValhallaTraceMajorRoadJson(
+        jsonText: String,
+        vehicleHeadingDeg: Float? = null
+    ): RoadInfo? {
         return runCatching {
             val root = JSONObject(jsonText)
             val edges = root.optJSONArray("edges") ?: return null
             if (edges.length() == 0) return null
             val matchedPoints = root.optJSONArray("matched_points")
 
-            val candidateEdgeIndices = LinkedHashSet<Int>()
+            val candidateEntries = ArrayList<Pair<Int, Double>>()
+            val seenIndices = HashSet<Int>()
             if (matchedPoints != null && matchedPoints.length() > 0) {
                 for (i in matchedPoints.length() - 1 downTo 0) {
                     val mp = matchedPoints.optJSONObject(i) ?: continue
                     val idx = mp.optInt("edge_index", -1)
-                    if (idx in 0 until edges.length()) {
-                        candidateEdgeIndices.add(idx)
+                    val snapDist = mp.optDouble("distance_from_trace_point", 0.0)
+                    if (idx in 0 until edges.length() && seenIndices.add(idx)) {
+                        candidateEntries.add(idx to snapDist)
                     }
                 }
             } else {
                 for (i in edges.length() - 1 downTo 0) {
-                    candidateEdgeIndices.add(i)
+                    candidateEntries.add(i to 0.0)
                 }
             }
 
             var minorFallback: RoadInfo? = null
-            for ((stepOffset, edgeIdx) in candidateEdgeIndices.withIndex()) {
+            for ((stepOffset, entry) in candidateEntries.withIndex()) {
+                val (edgeIdx, snapDist) = entry
+                if (snapDist > MultiSourceRoadFusion.MAX_VALHALLA_SNAP_DISTANCE_METERS) continue
                 val edge = edges.optJSONObject(edgeIdx) ?: continue
                 val roadClass = edge.optString("road_class").trim()
                 val roadUse = edge.optString("use").trim()
                 val lengthKm = edge.optDouble("length", 0.0)
+                val beginHeading = if (edge.has("begin_heading")) edge.optDouble("begin_heading", Double.NaN) else null
+                val endHeading = if (edge.has("end_heading")) edge.optDouble("end_heading", Double.NaN) else null
                 val namesArr = edge.optJSONArray("names") ?: continue
                 val names = buildList {
                     for (j in 0 until namesArr.length()) {
@@ -381,7 +391,12 @@ object MajorRoadPolicy {
                     }
                 }
                 val bestName = selectPreferredRoadName(names) ?: continue
-                val major = isMajorRoad(roadClass = roadClass, roadUse = roadUse, rawName = bestName)
+                val headingOk = MultiSourceRoadFusion.isHeadingAlignedWithEdge(
+                    vehicleHeadingDeg = vehicleHeadingDeg,
+                    edgeBeginHeadingDeg = beginHeading,
+                    edgeEndHeadingDeg = endHeading
+                )
+                val major = headingOk && isMajorRoad(roadClass = roadClass, roadUse = roadUse, rawName = bestName)
                 if (major) {
                     val compactUpper = bestName.uppercase(Locale("vi", "VN"))
                     return RoadInfo(
@@ -394,7 +409,7 @@ object MajorRoadPolicy {
                 }
 
                 // Record current position's minor road (so RoadLocationService won't fall back to blind Geocoder)
-                if (stepOffset == 0) {
+                if (stepOffset == 0 && headingOk) {
                     minorFallback = RoadInfo(
                         displayLabel = bestName.uppercase(Locale("vi", "VN")),
                         streetName = bestName,

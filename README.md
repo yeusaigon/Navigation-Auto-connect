@@ -2,6 +2,13 @@
 
 Thanh điều hướng buồng lái trong suốt `0%` & **Car Launcher động XL7** dành cho **đầu màn hình Android trên xe hơi**, thuộc hệ sinh thái **Connect Open** (`Phan Minh Trí`).
 
+## Tính năng nổi bật (`v30` — Build 30)
+- **Hợp nhất đa phần cứng & đa bộ máy định vị đọc đường chính (`MultiSourceRoadFusion`):**
+  - Đọc trực tiếp số vệ tinh đang khóa & cường độ tín hiệu **`GnssStatus.Callback` (`usedInFix`, `avgCn0DbHz`)** kết hợp **cảm biến quán tính phần cứng (`TYPE_ROTATION_VECTOR` / gia tốc + từ trường + con quay `TYPE_GYROSCOPE`)** để giữ chính xác hướng chạy kể cả qua gầm cầu hay lúc chạy chậm.
+  - Khử nhảy tọa độ vô lý (`> 198 km/h`), chặn nhiễu mạng/Wi-Fi khi GNSS đã khóa `>= 4` vệ tinh, và tự lọc trôi định vị Wi-Fi trong nhà/gara khi xe đứng yên (`< 0.9 m/s`, không kết nối âm thanh Bluetooth xe qua `AudioManager.getDevices()` không cần thêm quyền Bluetooth).
+  - Kiểm tra **góc hướng đoạn đường (`edge.begin_heading` / `edge.end_heading` ±50°)** của **Valhalla `/trace_attributes`** kết hợp dự phòng **OSRM `/nearest?bearings=...`** và **Nominatim `extratags=1`** để loại triệt để đường cắt vuông góc tại giao lộ.
+  - Bổ sung **bộ nhớ địa lý tuyến đường chính offline (`RoadSpatialCache`, lưới ~140 m lưu 160 ô gần nhất)** để đi qua hầm/vùng mất sóng 4G vẫn nhận đúng Quốc lộ/Đại lộ ngay lập tức không tốn thời gian chờ mạng.
+
 ## Tính năng nổi bật (`v29` — Build 29)
 - **Chỉ đọc đường chính lớn bám sát quỹ đạo GPS (`MajorRoadPolicy` + Valhalla `/trace_attributes`):** Sử dụng chuỗi tọa độ GPS liên tục (`2–5` điểm) bám khớp theo tuyến đường thẳng (tương tự luồng Google Maps), **chỉ đọc các tuyến chính lớn** (`Quốc lộ`, `Cao tốc`, `Đại lộ`, `Đường tỉnh`, `Tỉnh lộ`, `Vành đai`, đường trục `primary/secondary/trunk`) và loại bỏ hoàn toàn hẻm, ngõ, đường gom, đường số nhỏ và nút giao ngắn khi đang đi thẳng.
 - **Xác nhận rẽ đủ `100 m` trước khi đọc đường mới (`RoadConfirmationTracker`):** Khi rẽ từ đường lớn sang tuyến đường lớn khác, hệ thống chỉ đọc tên đường mới sau khi xe đi ổn định trên tuyến mới đủ **`>= 100 m`** (`>= 2` điểm GPS liên tiếp), tránh đọc nhầm đường cắt ngang tại ngã tư.

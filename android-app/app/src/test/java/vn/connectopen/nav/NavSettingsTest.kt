@@ -1151,4 +1151,102 @@ class NavSettingsTest {
         val turned = tracker.onCandidateSample("Đường tỉnh 763", true, 10.9293, 107.3790)
         assertEquals("Đường tỉnh 763", turned.newlyConfirmedToSpeak)
     }
+
+    @Test
+    fun `v30 multi-sensor fusion rejects perpendicular snaps, teleports, indoor Wi-Fi jitter and recalls offline spatial cache`() {
+        val strongGnss = vn.connectopen.nav.data.HardwareTelemetrySnapshot(
+            gnssSatellitesUsed = 8,
+            gnssAvgCn0DbHz = 32f,
+            compassHeadingDeg = 90f,
+            wifiConnected = true,
+            bluetoothCarConnected = true
+        )
+        val prev = vn.connectopen.nav.data.RoadTrackPoint(10.9278, 107.3765, accuracyM = 10f, timeMs = 10_000L)
+
+        // Coarse cell/Wi-Fi jump (95m) blocked while 8 GNSS satellites are locked
+        assertFalse(
+            vn.connectopen.nav.data.MultiSourceRoadFusion.isPlausibleKinematicFix(
+                prev = prev,
+                curLat = 10.9279,
+                curLng = 107.3770,
+                curTimeMs = 15_000L,
+                accuracyM = 95f,
+                telemetry = strongGnss
+            )
+        )
+        // Impossible 500 m/s teleport rejected
+        assertFalse(
+            vn.connectopen.nav.data.MultiSourceRoadFusion.isPlausibleKinematicFix(
+                prev = prev,
+                curLat = 10.9500,
+                curLng = 107.4000,
+                curTimeMs = 12_000L,
+                accuracyM = 10f,
+                telemetry = strongGnss
+            )
+        )
+        // Normal 15 m/s highway movement accepted
+        assertTrue(
+            vn.connectopen.nav.data.MultiSourceRoadFusion.isPlausibleKinematicFix(
+                prev = prev,
+                curLat = 10.9278,
+                curLng = 107.3772,
+                curTimeMs = 15_000L,
+                accuracyM = 12f,
+                telemetry = strongGnss
+            )
+        )
+
+        // Indoor stationary Wi-Fi jitter suppressed when GNSS weak & car BT disconnected
+        val indoorWeak = vn.connectopen.nav.data.HardwareTelemetrySnapshot(
+            gnssSatellitesUsed = 1,
+            gnssAvgCn0DbHz = 12f,
+            wifiConnected = true,
+            bluetoothCarConnected = false
+        )
+        assertTrue(vn.connectopen.nav.data.MultiSourceRoadFusion.isIndoorWifiStationaryJitter(0.2f, indoorWeak))
+        assertFalse(vn.connectopen.nav.data.MultiSourceRoadFusion.isIndoorWifiStationaryJitter(12.0f, strongGnss))
+
+        // Heading alignment rejects perpendicular cross-street (heading 90° east vs 180° north-south crossroad)
+        assertTrue(vn.connectopen.nav.data.MultiSourceRoadFusion.isHeadingAlignedWithEdge(90f, 88.0, 95.0))
+        assertFalse(vn.connectopen.nav.data.MultiSourceRoadFusion.isHeadingAlignedWithEdge(90f, 180.0, 182.0))
+
+        val crossStreetValhalla = """
+            {
+              "edges": [
+                {"use": "road", "road_class": "trunk", "length": 0.2, "begin_heading": 90, "end_heading": 92, "names": ["Quốc lộ 1"]},
+                {"use": "road", "road_class": "primary", "length": 0.15, "begin_heading": 180, "end_heading": 182, "names": ["Đường tỉnh 763"]}
+              ],
+              "matched_points": [
+                {"type": "matched", "edge_index": 0, "distance_from_trace_point": 4.0},
+                {"type": "matched", "edge_index": 1, "distance_from_trace_point": 12.0}
+              ]
+            }
+        """.trimIndent()
+        val aligned = vn.connectopen.nav.data.MajorRoadPolicy.parseValhallaTraceMajorRoadJson(
+            crossStreetValhalla,
+            vehicleHeadingDeg = 90f
+        )
+        assertEquals("Quốc lộ 1", aligned?.streetName)
+
+        // OSRM bearing-constrained parser picks aligned major road and skips far/minor alleys
+        val osrmJson = """
+            {
+              "code": "Ok",
+              "waypoints": [
+                {"name": "Hẻm 8", "distance": 5.0},
+                {"name": "QL1A", "distance": 18.4}
+              ]
+            }
+        """.trimIndent()
+        val osrmHit = vn.connectopen.nav.data.MultiSourceRoadFusion.parseOsrmNearestMajorRoadJson(osrmJson)
+        assertEquals("Quốc lộ 1 A", osrmHit?.streetName)
+
+        // Offline spatial cache persists & recalls nearby confirmed major road
+        val cache = vn.connectopen.nav.data.RoadSpatialCache()
+        cache.recordConfirmedMajorRoad(10.9278, 107.3765, "QL1", "trunk")
+        val restored = vn.connectopen.nav.data.RoadSpatialCache()
+        restored.loadFromJson(cache.toJson())
+        assertEquals("Quốc lộ 1", restored.lookupNearest(10.9279, 107.3766)?.streetName)
+    }
 }
