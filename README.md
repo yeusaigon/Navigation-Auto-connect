@@ -2,6 +2,12 @@
 
 Thanh điều hướng buồng lái trong suốt `0%` & **Car Launcher động XL7** dành cho **đầu màn hình Android trên xe hơi**, thuộc hệ sinh thái **Connect Open** (`Phan Minh Trí`).
 
+## Tính năng nổi bật (`v28` — Build 28)
+- **Gọn gàng Cài đặt:** Bỏ khung **Xem trước trực tiếp (`LivePreviewCard`)** để danh sách cài đặt rộng thoáng trên màn hình xe hơi.
+- **Sửa lỗi chia đôi `70/30` tự quay về `50/50`:** Chuyển sang cử chỉ **giữ (`110ms`) → kéo mượt (`480ms`) → dừng (`140ms`)** theo đúng ngưỡng `DividerSnapAlgorithm` (`73%`/`77%`/`81%` trên 3 lần thử), dùng kích thước màn hình thực, bổ sung fallback dò khe hở giữa 2 cửa sổ ứng dụng (cho đầu xe TS10/FYT/Teyes không khai báo `TYPE_SPLIT_SCREEN_DIVIDER`), và tự kiểm tra lại sau khi thả tay.
+- **Đọc tên đường bằng giọng nói thay vì hiện cạnh đồng hồ:** Dòng trên đồng hồ chỉ giữ Ngày lễ/Tết gọn gàng; tên đường được đọc tự nhiên qua TTS (`AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK`, không chồng lời chào) **ngay khi sang đường mới**, hoặc **60 phút mới nhắc lại 1 lần** nếu vẫn đi trên cùng con đường (có công tắc bật/tắt trong **Cài đặt → Đồng hồ & Đường đi**).
+- **Màn hình chính cân đối & thao tác kéo-đổi chỗ mượt mà:** Phóng to **đồng hồ tròn giữa +40%** (`194dp → 272dp`, tự co nhẹ trên màn cực nhỏ), phóng to **icon ứng dụng Trang chủ +20%** (`46dp → 55dp` / `54dp → 65dp`, decode `128×128`), và sửa triệt để lỗi kéo thả/hoán đổi vị trí giữa các icon (`key(packageName)`, bỏ closure `hoveredCell` cũ, rung nhẹ khi nhấc & đổi màu vàng khi hoán đổi).
+
 ## Tính năng nổi bật (`v27` — Build 27)
 - **Chia đôi màn hình ưu tiên Bản đồ `70/30` (tùy chọn `70/30` · `60/40` · `50/50`):** Tự động nhận diện & mở ứng dụng Bản đồ (Google Maps, Vietmap, Waze, Navitel…) ở nửa chính trước, sau đó dùng cử chỉ Trợ năng tìm **đúng thanh chia `TYPE_SPLIT_SCREEN_DIVIDER`** để vuốt mượt sang `70%` cho Bản đồ và `30%` cho ứng dụng đi kèm (có thể đổi tỷ lệ trong **Cài đặt → Phím & Ứng dụng** và đồng bộ vào `.json` sao lưu).
 

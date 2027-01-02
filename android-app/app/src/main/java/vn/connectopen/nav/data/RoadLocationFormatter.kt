@@ -165,3 +165,61 @@ object RoadLocationFormatter {
         return stripped.takeIf { it.isNotEmpty() }
     }
 }
+
+/**
+ * Resolved road lookup result preserving original mixed-case street name for natural TTS speech.
+ */
+data class RoadInfo(
+    val displayLabel: String,
+    val streetName: String?,
+    val hasStreetName: Boolean
+)
+
+/**
+ * Pure Kotlin policy for speaking road changes via TTS instead of crowding the clock HUD.
+ * - Speaks immediately when entering a genuinely new street name.
+ * - Repeats the same street at most once every 60 minutes.
+ */
+object RoadSpeechPolicy {
+    const val SAME_ROAD_REPEAT_MS = 60L * 60_000L
+
+    private val CLEAN_PREFIX_REGEX = Regex(
+        "^(đường|phố|đại lộ|quốc lộ|tỉnh lộ)\\s+",
+        RegexOption.IGNORE_CASE
+    )
+
+    fun normalizeKey(rawStreet: String?): String {
+        val trimmed = rawStreet?.trim().orEmpty()
+        if (trimmed.isEmpty()) return ""
+        return trimmed
+            .replace(CLEAN_PREFIX_REGEX, "")
+            .replace(Regex("\\s+"), " ")
+            .lowercase(Locale("vi", "VN"))
+    }
+
+    fun shouldSpeakRoad(
+        streetName: String?,
+        lastSpokenStreet: String?,
+        lastSpokenAtMs: Long,
+        nowMs: Long
+    ): Boolean {
+        val newKey = normalizeKey(streetName)
+        if (newKey.isEmpty()) return false
+        val oldKey = normalizeKey(lastSpokenStreet)
+        if (oldKey.isEmpty() || newKey != oldKey) return true
+        if (lastSpokenAtMs <= 0L) return true
+        return (nowMs - lastSpokenAtMs) >= SAME_ROAD_REPEAT_MS
+    }
+
+    fun formatSpokenRoad(streetName: String, isEnglish: Boolean): String {
+        val clean = streetName.trim()
+        val hasRoadPrefix = CLEAN_PREFIX_REGEX.containsMatchIn(clean)
+        return if (isEnglish) {
+            "Now on $clean."
+        } else if (hasRoadPrefix) {
+            "Đang đi trên $clean."
+        } else {
+            "Đang đi trên đường $clean."
+        }
+    }
+}

@@ -442,4 +442,111 @@ object RecentAppsPolicy {
         val target = (axisLengthPx * fraction).toInt()
         return if (kotlin.math.abs(target - currentCenterPx) >= minDeltaPx) target else null
     }
+
+    /**
+     * Computes drag release target with slight controlled overshoot on retries so Android's
+     * DividerSnapAlgorithm cleanly crosses out of the 50/50 snap zone into 70/30 (or 60/40).
+     */
+    fun computeSplitDividerDragTarget(
+        axisLengthPx: Int,
+        currentCenterPx: Int,
+        mode: NavSplitRatioMode,
+        attemptIndex: Int = 0,
+        minDeltaPx: Int = 36
+    ): Int? {
+        if (mode == NavSplitRatioMode.BALANCED_50_50 || axisLengthPx <= 0) return null
+        val boost = when (attemptIndex.coerceIn(0, 3)) {
+            0 -> 0.03f
+            1 -> 0.07f
+            else -> 0.11f
+        }
+        val fraction = (mode.primaryFraction + boost).coerceIn(0.30f, 0.83f)
+        val target = (axisLengthPx * fraction).toInt()
+        return if (kotlin.math.abs(target - currentCenterPx) >= minDeltaPx) target else null
+    }
+
+    /**
+     * Checks whether the divider has settled away from 50/50 toward the desired primary fraction.
+     */
+    fun isDividerNearTargetRatio(
+        axisLengthPx: Int,
+        dividerCenterPx: Int,
+        mode: NavSplitRatioMode
+    ): Boolean {
+        if (mode == NavSplitRatioMode.BALANCED_50_50 || axisLengthPx <= 0) return true
+        val actual = dividerCenterPx.toFloat() / axisLengthPx.toFloat()
+        val threshold = when (mode) {
+            NavSplitRatioMode.MAPS_70_30 -> 0.59f
+            NavSplitRatioMode.MAPS_60_40 -> 0.55f
+            NavSplitRatioMode.BALANCED_50_50 -> 0.0f
+        }
+        return actual >= threshold
+    }
+
+    data class RectLike(val left: Int, val top: Int, val right: Int, val bottom: Int) {
+        val width: Int get() = right - left
+        val height: Int get() = bottom - top
+    }
+
+    data class SplitSeam(
+        val isSideBySide: Boolean,
+        val seamCoordPx: Int,
+        val crossCoordPx: Int
+    )
+
+    /**
+     * Fallback geometry check for car head-unit firmwares (TS10/FYT/Teyes) that don't expose
+     * TYPE_SPLIT_SCREEN_DIVIDER as a separate AccessibilityWindowInfo.
+     * Confirms two non-overlapping app windows spanning >= 75% of the screen before returning a seam.
+     */
+    fun findSplitSeamBetweenWindows(
+        appWindows: List<RectLike>,
+        screenW: Int,
+        screenH: Int,
+        maxGapPx: Int = 80
+    ): SplitSeam? {
+        if (appWindows.size < 2 || screenW <= 0 || screenH <= 0) return null
+        val meaningful = appWindows.filter {
+            it.width >= screenW * 0.22 && it.height >= screenH * 0.22
+        }
+        if (meaningful.size < 2) return null
+
+        // Check side-by-side split first (most common on landscape car head units)
+        for (i in meaningful.indices) {
+            for (j in meaningful.indices) {
+                if (i == j) continue
+                val a = meaningful[i]
+                val b = meaningful[j]
+                val gapX = b.left - a.right
+                val overlapY = minOf(a.bottom, b.bottom) - maxOf(a.top, b.top)
+                if (gapX in -12..maxGapPx &&
+                    overlapY >= screenH * 0.55 &&
+                    (a.width + b.width) >= screenW * 0.78
+                ) {
+                    val seamX = (a.right + b.left) / 2
+                    val midY = (maxOf(a.top, b.top) + minOf(a.bottom, b.bottom)) / 2
+                    return SplitSeam(isSideBySide = true, seamCoordPx = seamX, crossCoordPx = midY)
+                }
+            }
+        }
+        // Check top/bottom split
+        for (i in meaningful.indices) {
+            for (j in meaningful.indices) {
+                if (i == j) continue
+                val a = meaningful[i]
+                val b = meaningful[j]
+                val gapY = b.top - a.bottom
+                val overlapX = minOf(a.right, b.right) - maxOf(a.left, b.left)
+                if (gapY in -12..maxGapPx &&
+                    overlapX >= screenW * 0.55 &&
+                    (a.height + b.height) >= screenH * 0.78
+                ) {
+                    val seamY = (a.bottom + b.top) / 2
+                    val midX = (maxOf(a.left, b.left) + minOf(a.right, b.right)) / 2
+                    return SplitSeam(isSideBySide = false, seamCoordPx = seamY, crossCoordPx = midX)
+                }
+            }
+        }
+        return null
+    }
 }

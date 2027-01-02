@@ -80,11 +80,13 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -95,9 +97,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -425,18 +430,20 @@ class CarLauncherActivity : ComponentActivity() {
                     }
 
                     // 2. Main Foreground Canvas padded cleanly above continuous slim bar
-                    Box(
+                    BoxWithConstraints(
                         modifier = Modifier
                             .fillMaxSize()
                             .safeDrawingPadding()
                             .padding(start = 10.dp, top = 8.dp, end = 10.dp, bottom = bottomSafeDp.dp)
                     ) {
+                        // +40% enlarged round clock (194dp -> 272dp), capped gracefully on ultra-compact displays
+                        val homeDialSize = (maxHeight - 102.dp).coerceIn(190.dp, 272.dp)
                         // A. Centered Round Analog Clock (12 numerals) + Plain 2-Line Weather + 2 Cute Clean Shortcuts
                         if (!editModeState.value) {
                             Column(
                                 modifier = Modifier
                                     .align(Alignment.Center)
-                                    .padding(top = 18.dp)
+                                    .padding(top = 6.dp)
                                     .zIndex(2f),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(3.dp)
@@ -445,7 +452,7 @@ class CarLauncherActivity : ComponentActivity() {
                                     isDarkDial = isDarkDial,
                                     isActive = skyActive,
                                     modifier = Modifier
-                                        .size(194.dp)
+                                        .size(homeDialSize)
                                         .clip(CircleShape)
                                         .clickable { openNavSettings() }
                                 )
@@ -1070,11 +1077,21 @@ private fun HomeFreeDragGrid(
     var draggingPkg by remember { mutableStateOf<String?>(null) }
     var dragOriginOffset by remember { mutableStateOf(Offset.Zero) }
     var dragDelta by remember { mutableStateOf(Offset.Zero) }
+    val haptic = LocalHapticFeedback.current
+
+    val currentOnMoveOrSwap by rememberUpdatedState(onMoveOrSwap)
+    val currentOnLongPressApp by rememberUpdatedState(onLongPressApp)
+    val currentOnLaunch by rememberUpdatedState(onLaunch)
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val density = LocalDensity.current
         val cellW = constraints.maxWidth.toFloat() / cols
         val cellH = constraints.maxHeight.toFloat() / rows
+        val latestCellW by rememberUpdatedState(cellW)
+        val latestCellH by rememberUpdatedState(cellH)
+        val occupiedCells = remember(placements) {
+            placements.map { (it.col to it.row) to it.packageName }.toMap()
+        }
 
         val hoveredCell = remember(draggingPkg, dragOriginOffset, dragDelta, cellW, cellH) {
             val pkg = draggingPkg ?: return@remember null
@@ -1090,16 +1107,28 @@ private fun HomeFreeDragGrid(
             for (r in 0 until rows) {
                 for (c in 0 until cols) {
                     val isHovered = hoveredCell?.second == (c to r)
+                    val occupantPkg = occupiedCells[c to r]
+                    val isSwapTarget = isHovered && occupantPkg != null && occupantPkg != draggingPkg
                     Box(
                         modifier = Modifier
                             .offset { IntOffset((c * cellW).roundToInt(), (r * cellH).roundToInt()) }
                             .size(with(density) { cellW.toDp() }, with(density) { cellH.toDp() })
                             .padding(3.dp)
                             .clip(RoundedCornerShape(14.dp))
-                            .background(if (isHovered) Color(0x5538BDF8) else Color(0x18090D16))
+                            .background(
+                                when {
+                                    isSwapTarget -> Color(0x66FBBF24)
+                                    isHovered -> Color(0x5538BDF8)
+                                    else -> Color(0x18090D16)
+                                }
+                            )
                             .border(
-                                width = 1.dp,
-                                color = if (isHovered) Color(0xFF38BDF8) else Color(0x38FFFFFF),
+                                width = if (isHovered) 2.dp else 1.dp,
+                                color = when {
+                                    isSwapTarget -> Color(0xFFFBBF24)
+                                    isHovered -> Color(0xFF38BDF8)
+                                    else -> Color(0x38FFFFFF)
+                                },
                                 shape = RoundedCornerShape(14.dp)
                             )
                     )
@@ -1107,87 +1136,70 @@ private fun HomeFreeDragGrid(
             }
         }
 
-        // Placed app icons
+        val cellWDp = with(density) { cellW.toDp() }
+        val cellHDp = with(density) { cellH.toDp() }
+        val maxIconByCell = (minOf(cellWDp, cellHDp) - if (showLabels) 20.dp else 8.dp).coerceAtLeast(38.dp)
+        // +20% enlarged Home icons (46dp -> 55dp with labels, 54dp -> 65dp without labels)
+        val iconSize = (if (showLabels) 55.dp else 65.dp).coerceAtMost(maxIconByCell)
+
+        // Placed app icons (keyed by packageName so swaps never mix up gesture state)
         placements.forEach { placement ->
             val entry = appsByPkg[placement.packageName] ?: return@forEach
-            val bmp = remember(entry.packageName) {
-                entry.icon.toBitmap(width = 96, height = 96).asImageBitmap()
-            }
-            val isDragging = draggingPkg == placement.packageName
-            val baseX = placement.col * cellW
-            val baseY = placement.row * cellH
-            val offX = if (isDragging) baseX + dragDelta.x else baseX
-            val offY = if (isDragging) baseY + dragDelta.y else baseY
+            key(placement.packageName) {
+                val bmp = remember(entry.packageName) {
+                    entry.icon.toBitmap(width = 128, height = 128).asImageBitmap()
+                }
+                val isDragging = draggingPkg == placement.packageName
+                val baseX = placement.col * cellW
+                val baseY = placement.row * cellH
+                val offX = if (isDragging) baseX + dragDelta.x else baseX
+                val offY = if (isDragging) baseY + dragDelta.y else baseY
 
-            Box(
-                modifier = Modifier
-                    .offset { IntOffset(offX.roundToInt(), offY.roundToInt()) }
-                    .size(with(density) { cellW.toDp() }, with(density) { cellH.toDp() })
-                    .zIndex(if (isDragging) 30f else 5f)
-                    .padding(2.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                val iconSize = if (showLabels) 46.dp else 54.dp
-                Box {
-                    Column(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(14.dp))
-                            .then(
-                                if (editMode) {
-                                    Modifier.pointerInput(placement.packageName, placement.col, placement.row) {
-                                        detectDragGestures(
-                                            onDragStart = {
-                                                draggingPkg = placement.packageName
-                                                dragOriginOffset = Offset(baseX, baseY)
-                                                dragDelta = Offset.Zero
-                                            },
-                                            onDrag = { change, amount ->
-                                                change.consume()
-                                                dragDelta += amount
-                                            },
-                                            onDragEnd = {
-                                                val target = hoveredCell?.second
-                                                draggingPkg = null
-                                                dragDelta = Offset.Zero
-                                                if (target != null) {
-                                                    onMoveOrSwap(placement.packageName, target.first, target.second)
-                                                }
-                                            },
-                                            onDragCancel = {
-                                                draggingPkg = null
-                                                dragDelta = Offset.Zero
-                                            }
-                                        )
-                                    }
-                                } else {
-                                    val tapOpenMenuThresholdPx = with(density) { 12.dp.toPx() }
-                                    Modifier
-                                        .pointerInput(placement.packageName) {
-                                            detectTapGestures(onTap = { onLaunch(placement.packageName) })
-                                        }
-                                        .pointerInput(placement.packageName, placement.col, placement.row) {
-                                            var dragMovedPx = 0f
-                                            detectDragGesturesAfterLongPress(
+                Box(
+                    modifier = Modifier
+                        .offset { IntOffset(offX.roundToInt(), offY.roundToInt()) }
+                        .size(cellWDp, cellHDp)
+                        .zIndex(if (isDragging) 30f else 5f)
+                        .padding(2.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box {
+                        Column(
+                            modifier = Modifier
+                                .graphicsLayer {
+                                    val sc = if (isDragging) 1.12f else 1f
+                                    scaleX = sc
+                                    scaleY = sc
+                                }
+                                .clip(RoundedCornerShape(15.dp))
+                                .then(
+                                    if (editMode) {
+                                        Modifier.pointerInput(placement.packageName, placement.col, placement.row) {
+                                            var localDelta = Offset.Zero
+                                            detectDragGestures(
                                                 onDragStart = {
-                                                    dragMovedPx = 0f
+                                                    localDelta = Offset.Zero
+                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                     draggingPkg = placement.packageName
-                                                    dragOriginOffset = Offset(baseX, baseY)
+                                                    dragOriginOffset = Offset(placement.col * latestCellW, placement.row * latestCellH)
                                                     dragDelta = Offset.Zero
                                                 },
                                                 onDrag = { change, amount ->
                                                     change.consume()
-                                                    dragDelta += amount
-                                                    dragMovedPx += amount.getDistance()
+                                                    localDelta += amount
+                                                    dragDelta = localDelta
                                                 },
                                                 onDragEnd = {
-                                                    val target = hoveredCell?.second
-                                                    val releasedInPlace = dragMovedPx < tapOpenMenuThresholdPx
+                                                    val cw = latestCellW.coerceAtLeast(1f)
+                                                    val ch = latestCellH.coerceAtLeast(1f)
+                                                    val cx = placement.col * cw + localDelta.x + cw / 2f
+                                                    val cy = placement.row * ch + localDelta.y + ch / 2f
+                                                    val targetCol = (cx / cw).toInt().coerceIn(0, cols - 1)
+                                                    val targetRow = (cy / ch).toInt().coerceIn(0, rows - 1)
                                                     draggingPkg = null
                                                     dragDelta = Offset.Zero
-                                                    if (releasedInPlace) {
-                                                        onLongPressApp(entry)
-                                                    } else if (target != null && (target.first != placement.col || target.second != placement.row)) {
-                                                        onMoveOrSwap(placement.packageName, target.first, target.second)
+                                                    if (targetCol != placement.col || targetRow != placement.row) {
+                                                        currentOnMoveOrSwap(placement.packageName, targetCol, targetRow)
                                                     }
                                                 },
                                                 onDragCancel = {
@@ -1196,52 +1208,99 @@ private fun HomeFreeDragGrid(
                                                 }
                                             )
                                         }
-                                }
+                                    } else {
+                                        val tapOpenMenuThresholdPx = with(density) { 14.dp.toPx() }
+                                        Modifier
+                                            .pointerInput(placement.packageName) {
+                                                detectTapGestures(onTap = { currentOnLaunch(placement.packageName) })
+                                            }
+                                            .pointerInput(placement.packageName, placement.col, placement.row) {
+                                                var localDelta = Offset.Zero
+                                                var dragMovedPx = 0f
+                                                detectDragGesturesAfterLongPress(
+                                                    onDragStart = {
+                                                        localDelta = Offset.Zero
+                                                        dragMovedPx = 0f
+                                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                        draggingPkg = placement.packageName
+                                                        dragOriginOffset = Offset(placement.col * latestCellW, placement.row * latestCellH)
+                                                        dragDelta = Offset.Zero
+                                                    },
+                                                    onDrag = { change, amount ->
+                                                        change.consume()
+                                                        localDelta += amount
+                                                        dragDelta = localDelta
+                                                        dragMovedPx += amount.getDistance()
+                                                    },
+                                                    onDragEnd = {
+                                                        val cw = latestCellW.coerceAtLeast(1f)
+                                                        val ch = latestCellH.coerceAtLeast(1f)
+                                                        val cx = placement.col * cw + localDelta.x + cw / 2f
+                                                        val cy = placement.row * ch + localDelta.y + ch / 2f
+                                                        val targetCol = (cx / cw).toInt().coerceIn(0, cols - 1)
+                                                        val targetRow = (cy / ch).toInt().coerceIn(0, rows - 1)
+                                                        val releasedInPlace = dragMovedPx < tapOpenMenuThresholdPx
+                                                        draggingPkg = null
+                                                        dragDelta = Offset.Zero
+                                                        if (releasedInPlace) {
+                                                            currentOnLongPressApp(entry)
+                                                        } else if (targetCol != placement.col || targetRow != placement.row) {
+                                                            currentOnMoveOrSwap(placement.packageName, targetCol, targetRow)
+                                                        }
+                                                    },
+                                                    onDragCancel = {
+                                                        draggingPkg = null
+                                                        dragDelta = Offset.Zero
+                                                    }
+                                                )
+                                            }
+                                    }
+                                )
+                                .padding(horizontal = 4.dp, vertical = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Image(
+                                bitmap = bmp,
+                                contentDescription = entry.label,
+                                contentScale = ContentScale.Crop,
+                                alpha = if (isDragging) 0.92f else 1f,
+                                modifier = Modifier
+                                    .size(iconSize)
+                                    .clip(RoundedCornerShape(15.dp))
                             )
-                            .padding(horizontal = 4.dp, vertical = 4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Image(
-                            bitmap = bmp,
-                            contentDescription = entry.label,
-                            contentScale = ContentScale.Crop,
-                            alpha = if (isDragging) 0.9f else 1f,
-                            modifier = Modifier
-                                .size(iconSize)
-                                .clip(RoundedCornerShape(13.dp))
-                        )
-                        if (showLabels) {
-                            Spacer(Modifier.height(3.dp))
-                            Text(
-                                text = entry.label,
-                                color = Color.White,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                textAlign = TextAlign.Center,
-                                style = TextStyle(
-                                    shadow = Shadow(
-                                        color = Color(0xF0000000),
-                                        offset = Offset(0f, 1.4f),
-                                        blurRadius = 5f
+                            if (showLabels) {
+                                Spacer(Modifier.height(3.dp))
+                                Text(
+                                    text = entry.label,
+                                    color = Color.White,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center,
+                                    style = TextStyle(
+                                        shadow = Shadow(
+                                            color = Color(0xF0000000),
+                                            offset = Offset(0f, 1.4f),
+                                            blurRadius = 5f
+                                        )
                                     )
                                 )
-                            )
+                            }
                         }
-                    }
 
-                    if (editMode && !isDragging) {
-                        Surface(
-                            shape = CircleShape,
-                            color = Color(0xFFDC2626),
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .size(20.dp)
-                                .clickable { onRemove(placement.packageName) }
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text("✕", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        if (editMode && !isDragging) {
+                            Surface(
+                                shape = CircleShape,
+                                color = Color(0xFFDC2626),
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .size(22.dp)
+                                    .clickable { onRemove(placement.packageName) }
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text("✕", color = Color.White, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                                }
                             }
                         }
                     }

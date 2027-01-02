@@ -51,6 +51,7 @@ class NavPreferencesStore(private val context: Context) {
         val CLOCK_TZ_MODE = stringPreferencesKey("clock_tz_mode")
         val TOP_BANNER_MODE = stringPreferencesKey("top_banner_mode")
         val CLOCK_FLIP_SEC = intPreferencesKey("clock_flip_sec")
+        val SPEAK_ROAD_CHANGES_ENABLED = booleanPreferencesKey("speak_road_changes_enabled")
         val HALF_HOUR_VOICE_CHIME = booleanPreferencesKey("half_hour_voice_chime")
         val ICON_PACK = stringPreferencesKey("icon_pack")
         val COLORED_ICONS = booleanPreferencesKey("colored_icons")
@@ -364,6 +365,7 @@ class NavPreferencesStore(private val context: Context) {
         prefs[Keys.CLOCK_TZ_MODE] = next.clockTimeZoneMode.name
         prefs[Keys.TOP_BANNER_MODE] = next.topBannerMode.name
         prefs[Keys.CLOCK_FLIP_SEC] = next.clockFlipIntervalSec
+        prefs[Keys.SPEAK_ROAD_CHANGES_ENABLED] = next.speakRoadChangesEnabled
         prefs[Keys.HALF_HOUR_VOICE_CHIME] = next.halfHourVoiceChime
         prefs[Keys.ICON_PACK] = next.iconPack.name
         prefs[Keys.COLORED_ICONS] = next.coloredIcons
@@ -431,6 +433,7 @@ class NavPreferencesStore(private val context: Context) {
         clockTimeZoneMode = enumOrDefault(prefs[Keys.CLOCK_TZ_MODE], ClockTimeZoneMode.SMART_VIETNAM_AUTO),
         topBannerMode = enumOrDefault(prefs[Keys.TOP_BANNER_MODE], TopBannerMode.SMART_AUTO),
         clockFlipIntervalSec = prefs[Keys.CLOCK_FLIP_SEC] ?: NavSettings.DEFAULT_CLOCK_FLIP_SEC,
+        speakRoadChangesEnabled = prefs[Keys.SPEAK_ROAD_CHANGES_ENABLED] ?: true,
         halfHourVoiceChime = prefs[Keys.HALF_HOUR_VOICE_CHIME] ?: true,
         iconPack = enumOrDefault(prefs[Keys.ICON_PACK], NavIconPack.AUTOMOTIVE_PRO),
         coloredIcons = prefs[Keys.COLORED_ICONS] ?: true,

@@ -947,6 +947,123 @@ class NavSettingsTest {
     }
 
     @Test
+    fun `v28 road speech policy announces new streets, enforces 60m repeat, and avoids double prefix`() {
+        val t0 = 1_700_000_000_000L
+        assertTrue(vn.connectopen.nav.data.RoadSpeechPolicy.shouldSpeakRoad("Phạm Văn Đồng", null, 0L, t0))
+        // Same street within 60 minutes -> muted
+        assertFalse(
+            vn.connectopen.nav.data.RoadSpeechPolicy.shouldSpeakRoad(
+                "Đường Phạm Văn Đồng",
+                "Phạm Văn Đồng",
+                t0,
+                t0 + 59 * 60_000L
+            )
+        )
+        // Same street after 60 minutes -> repeat once
+        assertTrue(
+            vn.connectopen.nav.data.RoadSpeechPolicy.shouldSpeakRoad(
+                "Phạm Văn Đồng",
+                "Phạm Văn Đồng",
+                t0,
+                t0 + 60 * 60_000L
+            )
+        )
+        // Entering a new street -> speaks immediately
+        assertTrue(
+            vn.connectopen.nav.data.RoadSpeechPolicy.shouldSpeakRoad(
+                "Phan Văn Hớn",
+                "Phạm Văn Đồng",
+                t0,
+                t0 + 2 * 60_000L
+            )
+        )
+        assertFalse(vn.connectopen.nav.data.RoadSpeechPolicy.shouldSpeakRoad("   ", "Phạm Văn Đồng", t0, t0))
+        assertEquals(
+            "Đang đi trên đường Phan Văn Hớn.",
+            vn.connectopen.nav.data.RoadSpeechPolicy.formatSpokenRoad("Phan Văn Hớn", isEnglish = false)
+        )
+        assertEquals(
+            "Đang đi trên Đại lộ Phạm Văn Đồng.",
+            vn.connectopen.nav.data.RoadSpeechPolicy.formatSpokenRoad("Đại lộ Phạm Văn Đồng", isEnglish = false)
+        )
+        assertEquals(
+            "Now on Phan Văn Hớn.",
+            vn.connectopen.nav.data.RoadSpeechPolicy.formatSpokenRoad("Phan Văn Hớn", isEnglish = true)
+        )
+
+        // Backup round-trip for speakRoadChangesEnabled
+        assertTrue(NavSettings().speakRoadChangesEnabled)
+        val json = NavBackupCodec.exportToJson(
+            NavBackupBundle(
+                settings = NavSettings(speakRoadChangesEnabled = false).normalized(),
+                pinnedApps = emptyList(),
+                pinnedCustomized = false,
+                splitPairs = emptyList(),
+                splitPairsCustomized = false,
+                autoHideApps = emptyList()
+            )
+        )
+        assertEquals(false, NavBackupCodec.importFromJson(json)?.settings?.speakRoadChangesEnabled)
+    }
+
+    @Test
+    fun `v28 split divider overshoot ladder and dual-window seam detection work safely`() {
+        val t0 = RecentAppsPolicy.computeSplitDividerDragTarget(
+            axisLengthPx = 1280,
+            currentCenterPx = 640,
+            mode = vn.connectopen.nav.data.NavSplitRatioMode.MAPS_70_30,
+            attemptIndex = 0
+        )
+        val t2 = RecentAppsPolicy.computeSplitDividerDragTarget(
+            axisLengthPx = 1280,
+            currentCenterPx = 640,
+            mode = vn.connectopen.nav.data.NavSplitRatioMode.MAPS_70_30,
+            attemptIndex = 2
+        )
+        assertNotNull(t0)
+        assertNotNull(t2)
+        assertTrue(t0!! > 896 && t2!! > t0) // overshoots 70% slightly to clear 50/50 snap threshold
+        assertFalse(
+            RecentAppsPolicy.isDividerNearTargetRatio(
+                1280,
+                640,
+                vn.connectopen.nav.data.NavSplitRatioMode.MAPS_70_30
+            )
+        )
+        assertTrue(
+            RecentAppsPolicy.isDividerNearTargetRatio(
+                1280,
+                880,
+                vn.connectopen.nav.data.NavSplitRatioMode.MAPS_70_30
+            )
+        )
+
+        // Side-by-side seam between two app windows (for firmwares missing TYPE_SPLIT_SCREEN_DIVIDER)
+        val seam = RecentAppsPolicy.findSplitSeamBetweenWindows(
+            appWindows = listOf(
+                RecentAppsPolicy.RectLike(0, 0, 632, 720),
+                RecentAppsPolicy.RectLike(648, 0, 1280, 720)
+            ),
+            screenW = 1280,
+            screenH = 720,
+            maxGapPx = 48
+        )
+        assertNotNull(seam)
+        assertTrue(seam!!.isSideBySide)
+        assertEquals(640, seam.seamCoordPx)
+        assertEquals(360, seam.crossCoordPx)
+
+        // Single fullscreen window returns null safely
+        assertNull(
+            RecentAppsPolicy.findSplitSeamBetweenWindows(
+                appWindows = listOf(RecentAppsPolicy.RectLike(0, 0, 1280, 720)),
+                screenW = 1280,
+                screenH = 720
+            )
+        )
+    }
+
+    @Test
     fun `slim edge handle applies only when collapsed and docked to an edge`() {
         assertTrue(NavSettings(dockEdge = NavDockEdge.BOTTOM, isCollapsed = true).shouldUseSlimEdgeHandle())
         assertFalse(NavSettings(dockEdge = NavDockEdge.FLOATING, isCollapsed = true).shouldUseSlimEdgeHandle())

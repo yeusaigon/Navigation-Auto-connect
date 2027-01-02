@@ -142,6 +142,7 @@ class MainActivity : ComponentActivity() {
                     onSyncClockNow = { viewModel.syncClockNow(force = true) },
                     onSelectTopBannerMode = { viewModel.setTopBannerMode(it) },
                     onClockFlipIntervalChange = { viewModel.setClockFlipIntervalSec(it) },
+                    onToggleSpeakRoadChanges = { viewModel.setSpeakRoadChangesEnabled(it) },
                     onToggleHalfHourVoice = { viewModel.setHalfHourVoiceChime(it) },
                     onRequestRoadLocation = {
                         locationLauncher.launch(

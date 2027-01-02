@@ -169,6 +169,7 @@ fun NavDashboardScreen(
     onSyncClockNow: () -> Unit,
     onSelectTopBannerMode: (TopBannerMode) -> Unit,
     onClockFlipIntervalChange: (Int) -> Unit,
+    onToggleSpeakRoadChanges: (Boolean) -> Unit,
     onToggleHalfHourVoice: (Boolean) -> Unit,
     onRequestRoadLocation: () -> Unit,
     onRefreshRoadNow: () -> Unit,
@@ -328,7 +329,7 @@ fun NavDashboardScreen(
                     .background(palette.separator)
             )
 
-            // Right Detail Pane: Pinned Preview + Active Inset Grouped Lists
+            // Right Detail Pane: Active Inset Grouped Lists (LivePreviewCard removed in v28)
             Column(
                 modifier = Modifier
                     .weight(0.63f)
@@ -337,10 +338,6 @@ fun NavDashboardScreen(
                     .padding(horizontal = 18.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                LivePreviewCard(
-                    state = state,
-                    onTestAction = onTestAction
-                )
                 Column(
                     modifier = Modifier
                         .weight(1f)
@@ -397,6 +394,7 @@ fun NavDashboardScreen(
                         onSyncClockNow = onSyncClockNow,
                         onSelectTopBannerMode = onSelectTopBannerMode,
                         onClockFlipIntervalChange = onClockFlipIntervalChange,
+                        onToggleSpeakRoadChanges = onToggleSpeakRoadChanges,
                         onRequestRoadLocation = onRequestRoadLocation,
                         onRefreshRoadNow = onRefreshRoadNow,
                         onToggleHalfHourVoice = onToggleHalfHourVoice,
@@ -425,7 +423,7 @@ fun NavDashboardScreen(
             }
         }
     } else {
-        // Compact Phone Layout: Apple Header + Activation + Live Preview + Segmented Tabs + Detail
+        // Compact Phone Layout: Apple Header + Activation + Segmented Tabs + Detail (LivePreviewCard removed in v28)
         Column(
             modifier = modifier
                 .fillMaxSize()
@@ -445,10 +443,6 @@ fun NavDashboardScreen(
                 onOpenAppInfo = onOpenAppInfo,
                 onToggleBarEnabled = onToggleBarEnabled,
                 onExpandNow = onExpandNow
-            )
-            LivePreviewCard(
-                state = state,
-                onTestAction = onTestAction
             )
             AppleSegmentedControl(
                 options = listOf(
@@ -511,6 +505,7 @@ fun NavDashboardScreen(
                 onSyncClockNow = onSyncClockNow,
                 onSelectTopBannerMode = onSelectTopBannerMode,
                 onClockFlipIntervalChange = onClockFlipIntervalChange,
+                onToggleSpeakRoadChanges = onToggleSpeakRoadChanges,
                 onRequestRoadLocation = onRequestRoadLocation,
                 onRefreshRoadNow = onRefreshRoadNow,
                 onToggleHalfHourVoice = onToggleHalfHourVoice,
@@ -820,6 +815,7 @@ private fun ActiveTabDetailPane(
     onSyncClockNow: () -> Unit,
     onSelectTopBannerMode: (TopBannerMode) -> Unit,
     onClockFlipIntervalChange: (Int) -> Unit,
+    onToggleSpeakRoadChanges: (Boolean) -> Unit,
     onRequestRoadLocation: () -> Unit,
     onRefreshRoadNow: () -> Unit,
     onToggleHalfHourVoice: (Boolean) -> Unit,
@@ -900,6 +896,7 @@ private fun ActiveTabDetailPane(
             onSyncClockNow = onSyncClockNow,
             onSelectTopBannerMode = onSelectTopBannerMode,
             onClockFlipIntervalChange = onClockFlipIntervalChange,
+            onToggleSpeakRoadChanges = onToggleSpeakRoadChanges,
             onRequestRoadLocation = onRequestRoadLocation,
             onRefreshRoadNow = onRefreshRoadNow,
             onToggleHalfHourVoice = onToggleHalfHourVoice,
@@ -1438,6 +1435,7 @@ private fun ClockRoadTabContent(
     onSyncClockNow: () -> Unit,
     onSelectTopBannerMode: (TopBannerMode) -> Unit,
     onClockFlipIntervalChange: (Int) -> Unit,
+    onToggleSpeakRoadChanges: (Boolean) -> Unit,
     onRequestRoadLocation: () -> Unit,
     onRefreshRoadNow: () -> Unit,
     onToggleHalfHourVoice: (Boolean) -> Unit,
@@ -1554,47 +1552,16 @@ private fun ClockRoadTabContent(
                     AppleSegmentedRow(
                         title = stringResource(R.string.label_top_banner_mode),
                         options = listOf(
-                            TopBannerMode.SMART_AUTO to stringResource(R.string.top_banner_smart_auto),
-                            TopBannerMode.ROAD_ONLY to stringResource(R.string.top_banner_road_only),
                             TopBannerMode.HOLIDAY_ONLY to stringResource(R.string.top_banner_holiday_only),
                             TopBannerMode.OFF to stringResource(R.string.top_banner_off)
                         ),
-                        selected = settings.topBannerMode,
+                        selected = if (settings.topBannerMode == TopBannerMode.OFF || settings.topBannerMode == TopBannerMode.ROAD_ONLY) {
+                            TopBannerMode.OFF
+                        } else {
+                            TopBannerMode.HOLIDAY_ONLY
+                        },
                         onSelect = onSelectTopBannerMode
                     )
-                    if (settings.topBannerMode == TopBannerMode.SMART_AUTO) {
-                        AppleRowDivider()
-                        AppleSliderRow(
-                            title = stringResource(R.string.slider_clock_flip_sec, settings.clockFlipIntervalSec).substringBefore(':'),
-                            valueText = "${settings.clockFlipIntervalSec}s",
-                            value = settings.clockFlipIntervalSec.toFloat(),
-                            range = NavSettings.MIN_CLOCK_FLIP_SEC.toFloat()..NavSettings.MAX_CLOCK_FLIP_SEC.toFloat(),
-                            onValueChange = { onClockFlipIntervalChange(it.roundToInt()) }
-                        )
-                    }
-                    if (settings.topBannerMode == TopBannerMode.SMART_AUTO ||
-                        settings.topBannerMode == TopBannerMode.ROAD_ONLY
-                    ) {
-                        AppleRowDivider()
-                        val roadSummary = state.roadLabel ?: stringResource(R.string.road_waiting_summary)
-                        AppleActionRow(
-                            title = roadSummary,
-                            valueLabel = stringResource(
-                                if (state.hasLocationPermission) R.string.btn_refresh_road
-                                else R.string.action_keep_alive_allow
-                            ),
-                            valueColor = palette.accentBlue,
-                            onClick = if (state.hasLocationPermission) onRefreshRoadNow else onRequestRoadLocation
-                        )
-                        if (!state.hasLocationPermission) {
-                            Text(
-                                text = stringResource(R.string.btn_grant_road_location),
-                                color = palette.textSecondary,
-                                fontSize = 11.5.sp,
-                                modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp)
-                            )
-                        }
-                    }
                 }
             }
         }
@@ -1602,6 +1569,34 @@ private fun ClockRoadTabContent(
         Column {
             AppleSectionHeader(stringResource(R.string.section_apple_voice))
             AppleInsetCard {
+                AppleSwitchRow(
+                    title = stringResource(R.string.toggle_speak_road_changes),
+                    subtitle = stringResource(R.string.hint_speak_road_changes),
+                    checked = settings.speakRoadChangesEnabled,
+                    onCheckedChange = onToggleSpeakRoadChanges
+                )
+                if (settings.speakRoadChangesEnabled) {
+                    AppleRowDivider()
+                    val roadSummary = state.roadLabel ?: stringResource(R.string.road_waiting_summary)
+                    AppleActionRow(
+                        title = roadSummary,
+                        valueLabel = stringResource(
+                            if (state.hasLocationPermission) R.string.btn_refresh_road
+                            else R.string.action_keep_alive_allow
+                        ),
+                        valueColor = palette.accentBlue,
+                        onClick = if (state.hasLocationPermission) onRefreshRoadNow else onRequestRoadLocation
+                    )
+                    if (!state.hasLocationPermission) {
+                        Text(
+                            text = stringResource(R.string.btn_grant_road_location),
+                            color = palette.textSecondary,
+                            fontSize = 11.5.sp,
+                            modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp)
+                        )
+                    }
+                }
+                AppleRowDivider()
                 AppleSwitchRow(
                     title = stringResource(R.string.toggle_half_hour_voice),
                     subtitle = stringResource(R.string.hint_half_hour_voice),
@@ -2118,564 +2113,6 @@ private fun SplitSlotChip(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun LivePreviewCard(
-    state: NavDashboardUiState,
-    onTestAction: (NavAction) -> Unit
-) {
-    val palette = LocalApplePalette.current
-    val settings = state.settings
-    Column {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 3.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = stringResource(R.string.section_preview).uppercase(),
-                color = palette.textSecondary,
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 0.4.sp
-            )
-            Text(
-                text = stringResource(
-                    if (state.isNavBarReady) R.string.preview_caption_active
-                    else R.string.preview_caption_inactive
-                ),
-                color = palette.textSecondary,
-                fontSize = 11.sp
-            )
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(132.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(
-                    Brush.linearGradient(
-                        listOf(Color(0xFF1F3B2C), Color(0xFF4B7F36), Color(0xFF1C2720))
-                    )
-                )
-        ) {
-            Surface(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(10.dp),
-                shape = RoundedCornerShape(10.dp),
-                color = Color(0xB89A5B25)
-            ) {
-                Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
-                    Text(
-                        text = stringResource(R.string.preview_wallpaper_title),
-                        color = Color.White,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = stringResource(R.string.preview_wallpaper_sub),
-                        color = Color(0xFFE5E7EB),
-                        fontSize = 10.sp
-                    )
-                }
-            }
-
-            val barAlign = when (settings.dockEdge) {
-                NavDockEdge.BOTTOM -> when {
-                    settings.barStyle == NavBarStyle.FULL_STRIP -> Alignment.BottomCenter
-                    settings.barAlignment == NavBarAlignment.LEFT_CORNER -> Alignment.BottomStart
-                    settings.barAlignment == NavBarAlignment.RIGHT_CORNER -> Alignment.BottomEnd
-                    else -> Alignment.BottomCenter
-                }
-                NavDockEdge.LEFT -> Alignment.CenterStart
-                NavDockEdge.RIGHT -> Alignment.CenterEnd
-                NavDockEdge.FLOATING -> Alignment.BottomCenter
-            }
-
-            Box(modifier = Modifier.align(barAlign)) {
-                PreviewNavBar(
-                    settings = settings,
-                    installedApps = state.installedApps,
-                    pinnedPackages = state.effectivePinnedPackages,
-                    splitPairs = state.effectiveSplitPairs,
-                    onTestAction = onTestAction
-                )
-            }
-
-            if (settings.showClock) {
-                val clockAlign = when (settings.clockPosition) {
-                    ClockPosition.TOP_LEFT -> Alignment.TopStart
-                    ClockPosition.TOP_CENTER -> Alignment.TopCenter
-                    ClockPosition.TOP_RIGHT -> Alignment.TopEnd
-                    ClockPosition.BOTTOM_LEFT -> Alignment.BottomStart
-                    ClockPosition.BOTTOM_RIGHT -> Alignment.BottomEnd
-                    ClockPosition.FLOATING -> Alignment.TopCenter
-                }
-                Box(
-                    modifier = Modifier
-                        .align(clockAlign)
-                        .padding(
-                            horizontal = 6.dp,
-                            vertical = if (settings.clockPosition == ClockPosition.TOP_RIGHT) 10.dp else 2.dp
-                        )
-                ) {
-                    PreviewFixedClockBlock(
-                        settings = settings,
-                        timeAnchor = state.accurateTimeAnchor,
-                        roadLabel = state.roadLabel
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PreviewFixedClockBlock(
-    settings: NavSettings,
-    timeAnchor: TimeAnchor?,
-    roadLabel: String?
-) {
-    var colonTick by remember { mutableStateOf(true) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(500L)
-            colonTick = !colonTick
-        }
-    }
-    val nowMs = remember(colonTick, timeAnchor, settings.autoSyncClock) {
-        if (settings.autoSyncClock) {
-            AccurateClockSync.resolveNowMs(timeAnchor, SystemClock.elapsedRealtime(), System.currentTimeMillis())
-        } else {
-            System.currentTimeMillis()
-        }
-    }
-    val tz = ClockCyclePolicy.resolveTimeZone(settings.clockTimeZoneMode)
-    val isEnglish = Locale.getDefault().language == "en"
-    val rawTimeStr = ClockCyclePolicy.formatDigitalTime(nowMs, settings.use24HourFormat, tz)
-    val timeStr = if (colonTick) rawTimeStr else rawTimeStr.replace(':', ' ')
-    val dateStr = ClockCyclePolicy.formatWeekdayDate(nowMs, isEnglish, tz)
-    val dayColor = Color(
-        ClockCyclePolicy.weekdayColorHex(
-            ClockCyclePolicy.weekdayColorCategory(nowMs, tz)
-        )
-    )
-    val topState = ClockCyclePolicy.resolveTopBanner(
-        mode = settings.topBannerMode,
-        roadName = roadLabel ?: if (settings.topBannerMode != TopBannerMode.OFF && settings.topBannerMode != TopBannerMode.HOLIDAY_ONLY) "PHAN VĂN HỚN · HỒ CHÍ MINH" else null,
-        holiday = HolidayCalendarPolicy.todayHoliday(nowMs),
-        preferHolidayPhase = false,
-        roadRecentlyChanged = true,
-        isEnglish = isEnglish
-    )
-    val subtitleStyle = TextStyle(
-        shadow = Shadow(
-            color = Color(0xEB000000),
-            offset = Offset(0f, 1.5f),
-            blurRadius = 3f
-        )
-    )
-    Column(horizontalAlignment = Alignment.End) {
-        if (topState.type != TopBannerSlotType.NONE) {
-            Text(
-                text = topState.text,
-                color = Color.White,
-                fontSize = 8.sp,
-                fontWeight = FontWeight.Black,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = subtitleStyle
-            )
-        }
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = timeStr,
-                color = Color(0xFFF8FAFC),
-                fontSize = 15.5.sp,
-                fontWeight = FontWeight.Black,
-                fontFamily = FontFamily.SansSerif,
-                style = subtitleStyle.copy(fontFeatureSettings = "tnum")
-            )
-            Text(
-                text = dateStr,
-                color = dayColor,
-                fontSize = 15.5.sp,
-                fontWeight = FontWeight.Black,
-                fontFamily = FontFamily.SansSerif,
-                style = subtitleStyle.copy(fontFeatureSettings = "tnum")
-            )
-        }
-    }
-}
-
-@Composable
-private fun PreviewNavBar(
-    settings: NavSettings,
-    installedApps: List<InstalledAppItem>,
-    pinnedPackages: List<String>,
-    splitPairs: List<SplitAppPair>,
-    onTestAction: (NavAction) -> Unit
-) {
-    val isTransparent = settings.isFullyTransparentBar()
-    val isLight = settings.themeMode == NavThemeMode.LIGHT_DAY
-    val alpha = settings.backgroundAlpha()
-    val bgColor = when {
-        isTransparent -> Color.Transparent
-        isLight -> Color(0xFFFAFBFD).copy(alpha = alpha)
-        else -> Color(0xFF0A0C10).copy(alpha = alpha)
-    }
-    val monoColor = if (isLight && !isTransparent) Color(0xFF111827) else Color(0xFFF8FAFC)
-    val dividerColor = if (isLight && !isTransparent) Color(0xFF111827).copy(alpha = 0.18f) else Color.White.copy(alpha = 0.25f)
-    val isVertical = settings.isVerticalBar()
-    val isFullStrip = settings.barStyle == NavBarStyle.FULL_STRIP && settings.dockEdge != NavDockEdge.FLOATING
-    val thickness = (settings.barThicknessDp * 0.78f).roundToInt().coerceIn(20, 54).dp
-    val iconSize = (settings.iconSizeDp * 0.75f).roundToInt().coerceIn(12, 22).dp
-    val primaryActions = settings.orderedPrimaryActions()
-    val previewQuickApps = remember(installedApps, pinnedPackages, settings.recentAppsCount) {
-        val map = installedApps.associateBy { it.packageName }
-        pinnedPackages.take(settings.recentAppsCount).mapNotNull { map[it] }
-    }
-    val previewSplitItemsList = remember(installedApps, splitPairs) {
-        val map = installedApps.associateBy { it.packageName }
-        splitPairs.filter { it.isComplete }.map { pair ->
-            (pair.primaryPkg?.let { map[it] }) to (pair.secondaryPkg?.let { map[it] })
-        }
-    }
-    val showSplitBadge = settings.splitPairEnabled &&
-        settings.splitPairShortcutPosition != NavSplitPairShortcutPosition.LONG_PRESS_ONLY
-    val fallbackColors = listOf(Color(0xFF16A34A), Color(0xFFEA580C), Color(0xFFDC2626), Color(0xFF2563EB))
-        .take(settings.recentAppsCount)
-
-    Surface(
-        shape = RoundedCornerShape(if (isFullStrip || isTransparent) 0.dp else 18.dp),
-        color = bgColor,
-        modifier = when {
-            isVertical && isFullStrip -> Modifier.width(thickness).fillMaxHeight()
-            !isVertical && isFullStrip -> Modifier.fillMaxWidth().height(thickness)
-            isVertical -> Modifier.width(thickness)
-            else -> Modifier.height(thickness)
-        }
-    ) {
-        if (isVertical) {
-            Column(
-                modifier = Modifier.padding(vertical = 4.dp, horizontal = 3.dp),
-                verticalArrangement = Arrangement.SpaceEvenly,
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                if (settings.showAllAppsButton) {
-                    PreviewGlyphButton(
-                        action = NavAction.ALL_APPS,
-                        iconPack = settings.iconPack,
-                        iconColor = previewActionColor(NavAction.ALL_APPS, settings.coloredIcons, monoColor),
-                        iconSize = iconSize,
-                        onClick = { onTestAction(NavAction.ALL_APPS) }
-                    )
-                }
-                primaryActions.forEach { action ->
-                    PreviewGlyphButton(
-                        action = action,
-                        iconPack = settings.iconPack,
-                        iconColor = previewActionColor(action, settings.coloredIcons, monoColor),
-                        iconSize = iconSize,
-                        onClick = { onTestAction(action) }
-                    )
-                }
-                if (showSplitBadge && previewSplitItemsList.isNotEmpty()) {
-                    PreviewSplitPairBadge(previewSplitItemsList.first())
-                    if (previewSplitItemsList.size > 1) {
-                        Surface(
-                            shape = CircleShape,
-                            color = Color(0x881E1B4B),
-                            border = BorderStroke(1.dp, Color(0xFFC084FC).copy(alpha = 0.85f))
-                        ) {
-                            Text(
-                                text = "+${previewSplitItemsList.size - 1}",
-                                color = Color.White,
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        } else {
-            Row(
-                modifier = Modifier
-                    .let { if (isFullStrip) it.fillMaxWidth() else it.padding(horizontal = 6.dp) }
-                    .padding(horizontal = 8.dp, vertical = 3.dp),
-                verticalAlignment = Alignment.Bottom
-            ) {
-                if (settings.showAllAppsButton) {
-                    PreviewGlyphButton(
-                        action = NavAction.ALL_APPS,
-                        iconPack = settings.iconPack,
-                        iconColor = previewActionColor(NavAction.ALL_APPS, settings.coloredIcons, monoColor),
-                        iconSize = iconSize,
-                        onClick = { onTestAction(NavAction.ALL_APPS) }
-                    )
-                    Box(
-                        modifier = Modifier
-                            .padding(horizontal = 4.dp, vertical = 5.dp)
-                            .size(width = 1.dp, height = 14.dp)
-                            .background(dividerColor)
-                    )
-                }
-
-                if (isFullStrip && settings.barAlignment == NavBarAlignment.CENTER) {
-                    Spacer(Modifier.weight(1f))
-                } else if (isFullStrip && settings.barAlignment == NavBarAlignment.RIGHT_CORNER) {
-                    if (settings.recentAppsCount > 0) PreviewQuickAppsRow(previewQuickApps, fallbackColors)
-                    if (showSplitBadge && settings.splitPairShortcutPosition == NavSplitPairShortcutPosition.NEAR_QUICK_APPS) {
-                        Spacer(Modifier.width(5.dp))
-                        PreviewSplitPairsStrip(previewSplitItemsList)
-                    }
-                    Spacer(Modifier.weight(1f))
-                }
-
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    primaryActions.forEach { action ->
-                        PreviewGlyphButton(
-                            action = action,
-                            iconPack = settings.iconPack,
-                            iconColor = previewActionColor(action, settings.coloredIcons, monoColor),
-                            iconSize = iconSize,
-                            onClick = { onTestAction(action) }
-                        )
-                    }
-                    if (showSplitBadge && settings.splitPairShortcutPosition == NavSplitPairShortcutPosition.NEAR_NAV_KEYS) {
-                        Spacer(Modifier.width(4.dp))
-                        PreviewSplitPairsStrip(previewSplitItemsList)
-                    }
-                }
-
-                if (isFullStrip && settings.barAlignment == NavBarAlignment.LEFT_CORNER) {
-                    Spacer(Modifier.weight(1f))
-                    if (showSplitBadge && settings.splitPairShortcutPosition == NavSplitPairShortcutPosition.NEAR_QUICK_APPS) {
-                        PreviewSplitPairsStrip(previewSplitItemsList)
-                        if (settings.recentAppsCount > 0) Spacer(Modifier.width(5.dp))
-                    }
-                    if (settings.recentAppsCount > 0) PreviewQuickAppsRow(previewQuickApps, fallbackColors)
-                    if (settings.showConnectivityShortcuts) {
-                        Spacer(Modifier.width(5.dp))
-                        PreviewConnectivityBadges()
-                    }
-                } else if (isFullStrip && settings.barAlignment == NavBarAlignment.CENTER) {
-                    if (showSplitBadge && settings.splitPairShortcutPosition == NavSplitPairShortcutPosition.NEAR_QUICK_APPS) {
-                        Spacer(Modifier.width(4.dp))
-                        PreviewSplitPairsStrip(previewSplitItemsList)
-                    }
-                    if (settings.recentAppsCount > 0) {
-                        Box(
-                            modifier = Modifier
-                                .padding(horizontal = 4.dp, vertical = 5.dp)
-                                .size(width = 1.dp, height = 14.dp)
-                                .background(dividerColor)
-                        )
-                        PreviewQuickAppsRow(previewQuickApps, fallbackColors)
-                    }
-                    Spacer(Modifier.weight(1f))
-                } else if (!isFullStrip) {
-                    if (showSplitBadge && settings.splitPairShortcutPosition == NavSplitPairShortcutPosition.NEAR_QUICK_APPS) {
-                        Spacer(Modifier.width(4.dp))
-                        PreviewSplitPairsStrip(previewSplitItemsList)
-                    }
-                    if (settings.recentAppsCount > 0) {
-                        Box(
-                            modifier = Modifier
-                                .padding(horizontal = 4.dp, vertical = 5.dp)
-                                .size(width = 1.dp, height = 14.dp)
-                                .background(dividerColor)
-                        )
-                        PreviewQuickAppsRow(previewQuickApps, fallbackColors)
-                    }
-                }
-
-                if (settings.showClock && settings.clockPosition == ClockPosition.BOTTOM_RIGHT) {
-                    Spacer(Modifier.width(128.dp))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PreviewConnectivityBadges() {
-    Box(
-        modifier = Modifier
-            .size(22.dp)
-            .clip(CircleShape)
-            .background(Color(0x99064E3B))
-            .border(1.dp, Color(0xCC34D399), CircleShape),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = Icons.Rounded.Wifi,
-            contentDescription = null,
-            tint = Color(0xFF34D399),
-            modifier = Modifier.size(14.dp)
-        )
-    }
-}
-
-@Composable
-private fun PreviewSplitPairsStrip(pairs: List<Pair<InstalledAppItem?, InstalledAppItem?>>) {
-    if (pairs.isEmpty()) return
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        pairs.forEach { pair ->
-            PreviewSplitPairBadge(pair)
-        }
-    }
-}
-
-@Composable
-private fun PreviewSplitPairBadge(pair: Pair<InstalledAppItem?, InstalledAppItem?>) {
-    // Frameless 50/50 overlapping dual app icons matching CarNavAccessibilityService (fans out on tap)
-    var popped by remember { mutableStateOf(false) }
-    LaunchedEffect(popped) {
-        if (popped) {
-            delay(450L)
-            popped = false
-        }
-    }
-    val spreadOffset by animateDpAsState(
-        targetValue = if (popped) 11.dp else 8.dp,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
-        label = "splitFanOffset"
-    )
-    val liftScale by animateFloatAsState(
-        targetValue = if (popped) 1.28f else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
-        label = "splitFanScale"
-    )
-    val iconSize = 15.dp
-    Box(
-        modifier = Modifier
-            .size(width = iconSize + 10.dp, height = iconSize)
-            .graphicsLayer {
-                scaleX = liftScale
-                scaleY = liftScale
-                translationY = if (popped) -4f else 0f
-            }
-            .clickable { popped = !popped },
-        contentAlignment = Alignment.CenterStart
-    ) {
-        Box(modifier = Modifier.offset(x = if (popped) (-3).dp else 0.dp)) {
-            PreviewSplitMiniIcon(app = pair.first, fallbackColor = Color(0xFF16A34A), size = iconSize, frontRim = false)
-        }
-        Box(modifier = Modifier.offset(x = spreadOffset)) {
-            PreviewSplitMiniIcon(app = pair.second, fallbackColor = Color(0xFFEA580C), size = iconSize, frontRim = true)
-        }
-    }
-}
-
-@Composable
-private fun PreviewSplitMiniIcon(
-    app: InstalledAppItem?,
-    fallbackColor: Color,
-    size: Dp = 15.dp,
-    frontRim: Boolean = false
-) {
-    val shape = RoundedCornerShape(4.dp)
-    val border = if (frontRim) BorderStroke(1.dp, Color(0xEB000000)) else BorderStroke(0.5.dp, Color(0x99000000))
-    Surface(shape = shape, border = border, color = Color.Transparent, modifier = Modifier.size(size)) {
-        if (app != null) {
-            val bmp = remember(app.packageName) {
-                app.icon.toBitmap(width = 40, height = 40).asImageBitmap()
-            }
-            Image(
-                bitmap = bmp,
-                contentDescription = app.label,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().clip(shape)
-            )
-        } else {
-            Box(modifier = Modifier.fillMaxSize().background(fallbackColor))
-        }
-    }
-}
-
-@Composable
-private fun PreviewQuickAppsRow(
-    apps: List<InstalledAppItem>,
-    fallbackColors: List<Color>
-) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (apps.isNotEmpty()) {
-            apps.forEach { app ->
-                val bmp = remember(app.packageName) {
-                    app.icon.toBitmap(width = 48, height = 48).asImageBitmap()
-                }
-                Image(
-                    bitmap = bmp,
-                    contentDescription = app.label,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(18.dp).clip(CircleShape)
-                )
-            }
-        } else {
-            fallbackColors.forEach { color ->
-                Box(modifier = Modifier.size(16.dp).clip(CircleShape).background(color))
-            }
-        }
-    }
-}
-
-private fun previewActionColor(action: NavAction, colored: Boolean, fallback: Color): Color {
-    if (!colored) return fallback
-    return when (action) {
-        NavAction.ALL_APPS -> Color(0xFF38BDF8)
-        NavAction.BACK -> Color(0xFFFBBF24)
-        NavAction.HOME -> Color(0xFF34D399)
-        NavAction.SPLIT_SCREEN -> Color(0xFFC084FC)
-        NavAction.RECENTS -> Color(0xFF60A5FA)
-    }
-}
-
-@Composable
-private fun PreviewGlyphButton(
-    action: NavAction,
-    iconPack: NavIconPack,
-    iconColor: Color,
-    iconSize: Dp,
-    onClick: () -> Unit
-) {
-    val colorInt = iconColor.toArgb()
-    Box(
-        modifier = Modifier
-            .size(width = 28.dp, height = 26.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        AndroidView(
-            modifier = Modifier.fillMaxSize(),
-            factory = { ctx -> NavGlyphView(ctx) },
-            update = { view ->
-                view.glyph = NavGlyphView.glyphFor(action)
-                view.iconPack = iconPack
-                view.iconColor = colorInt
-                view.enableDropShadow = true
-                view.glyphSizePx = iconSize.value * view.resources.displayMetrics.density
-            }
-        )
     }
 }
 

@@ -440,6 +440,7 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
     fun setClockPosition(position: ClockPosition) = update { it.copy(clockPosition = position) }
     fun setTopBannerMode(mode: TopBannerMode) = update { it.copy(topBannerMode = mode) }
     fun setClockFlipIntervalSec(sec: Int) = update { it.copy(clockFlipIntervalSec = sec) }
+    fun setSpeakRoadChangesEnabled(enabled: Boolean) = update { it.copy(speakRoadChangesEnabled = enabled) }
     fun setHalfHourVoiceChime(enabled: Boolean) = update { it.copy(halfHourVoiceChime = enabled) }
     fun setIconPack(pack: NavIconPack) = update { it.copy(iconPack = pack) }
     fun setColoredIcons(colored: Boolean) = update { it.copy(coloredIcons = colored) }

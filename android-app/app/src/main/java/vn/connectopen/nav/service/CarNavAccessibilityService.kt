@@ -101,6 +101,7 @@ import vn.connectopen.nav.data.NavVisibilityMode
 import vn.connectopen.nav.data.RecentAppsPolicy
 import vn.connectopen.nav.data.RoadLocationFormatter
 import vn.connectopen.nav.data.RoadLocationService
+import vn.connectopen.nav.data.RoadSpeechPolicy
 import vn.connectopen.nav.data.SpeechTimePolicy
 import vn.connectopen.nav.data.SplitAppPair
 import vn.connectopen.nav.data.TopBannerMode
@@ -301,6 +302,30 @@ class CarNavAccessibilityService : AccessibilityService() {
         if (tts?.isSpeaking == true) return true
         val am = getSystemService(AUDIO_SERVICE) as? AudioManager
         return runCatching { am?.isMusicActive == true }.getOrDefault(false)
+    }
+
+    private fun isVoiceBusy(): Boolean {
+        if (WelcomeAudioPlayer.isPlaying() || welcomeAudioRunnable != null) return true
+        return tts?.isSpeaking == true
+    }
+
+    private fun maybeSpeakRoadAnnouncement(streetName: String?, hasStreetName: Boolean) {
+        if (!currentSettings.speakRoadChangesEnabled || !hasStreetName) return
+        val clean = streetName?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        val prefs = getSharedPreferences("nav_road_speech", MODE_PRIVATE)
+        val lastStreet = prefs.getString("last_spoken_street", null)
+        val lastAtMs = prefs.getLong("last_spoken_at_ms", 0L)
+        val nowMs = System.currentTimeMillis()
+        if (!RoadSpeechPolicy.shouldSpeakRoad(clean, lastStreet, lastAtMs, nowMs)) return
+        // Avoid cutting off welcome audio or another active Nav Connect voice prompt
+        if (isVoiceBusy()) return
+        val isEnglish = Locale.getDefault().language == "en"
+        val spoken = RoadSpeechPolicy.formatSpokenRoad(clean, isEnglish)
+        prefs.edit()
+            .putString("last_spoken_street", clean)
+            .putLong("last_spoken_at_ms", nowMs)
+            .apply()
+        speakTextWithDucking(spoken)
     }
 
     private fun dismissWifiAlertPill() {
@@ -1121,8 +1146,7 @@ class CarNavAccessibilityService : AccessibilityService() {
                 maybeScheduleBootSplitLaunch(settings, fromBroadcast = false)
                 maybeScheduleWelcomeAudio(settings, fromBroadcast = false)
 
-                val needsRoad = settings.topBannerMode == TopBannerMode.SMART_AUTO ||
-                    settings.topBannerMode == TopBannerMode.ROAD_ONLY
+                val needsRoad = settings.speakRoadChangesEnabled
                 if (needsRoad || settings.drivingFatigueReminderEnabled) {
                     registerLocationUpdatesIfNeeded()
                     if (needsRoad && currentRoadLabel == null) {
@@ -1591,66 +1615,191 @@ class CarNavAccessibilityService : AccessibilityService() {
 
     private fun scheduleSplitDividerAdjust(
         mode: vn.connectopen.nav.data.NavSplitRatioMode,
-        retriesLeft: Int = 2,
-        initialDelayMs: Long = 1_050L
+        attemptIndex: Int = 0,
+        maxAttempts: Int = 3,
+        initialDelayMs: Long = 1_400L
     ) {
         if (mode == vn.connectopen.nav.data.NavSplitRatioMode.BALANCED_50_50) return
         splitDividerAdjustRunnable?.let { mainHandler.removeCallbacks(it) }
         val r = Runnable {
             splitDividerAdjustRunnable = null
-            val dragged = tryAdjustSplitDividerOnce(mode)
-            if (!dragged && retriesLeft > 0) {
-                scheduleSplitDividerAdjust(mode, retriesLeft = retriesLeft - 1, initialDelayMs = 600L)
+            val dispatched = tryAdjustSplitDividerOnce(mode, attemptIndex) {
+                // Re-check actual divider position after SystemUI finishes snapping animation
+                if (attemptIndex + 1 < maxAttempts) {
+                    mainHandler.postDelayed({
+                        if (!isSplitDividerAlreadyAtTarget(mode)) {
+                            scheduleSplitDividerAdjust(
+                                mode = mode,
+                                attemptIndex = attemptIndex + 1,
+                                maxAttempts = maxAttempts,
+                                initialDelayMs = 250L
+                            )
+                        }
+                    }, 650L)
+                }
+            }
+            if (!dispatched && attemptIndex + 1 < maxAttempts) {
+                scheduleSplitDividerAdjust(
+                    mode = mode,
+                    attemptIndex = attemptIndex + 1,
+                    maxAttempts = maxAttempts,
+                    initialDelayMs = 700L
+                )
             }
         }
         splitDividerAdjustRunnable = r
         mainHandler.postDelayed(r, initialDelayMs)
     }
 
-    /**
-     * Locates Android's exact TYPE_SPLIT_SCREEN_DIVIDER window and gently slides it
-     * toward 70/30 or 60/40 so Maps always gets the wider primary area.
-     * Returns false safely without touching app content if no divider window is visible.
-     */
-    private fun tryAdjustSplitDividerOnce(mode: vn.connectopen.nav.data.NavSplitRatioMode): Boolean {
-        val dividerWin = runCatching {
-            windows?.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_SPLIT_SCREEN_DIVIDER }
-        }.getOrNull() ?: return false
-
-        val bounds = Rect()
-        dividerWin.getBoundsInScreen(bounds)
-        if (bounds.isEmpty) return false
-
-        val dm = resources.displayMetrics
-        val minDeltaPx = dp(40)
-        val path = Path()
-        val isSideBySide = bounds.height() >= bounds.width()
-
-        if (isSideBySide) {
-            val targetX = RecentAppsPolicy.computeSplitDividerTarget(
-                axisLengthPx = dm.widthPixels,
-                currentCenterPx = bounds.centerX(),
-                mode = mode,
-                minDeltaPx = minDeltaPx
-            ) ?: return true // Already at target ratio
-            val y = bounds.centerY().toFloat().coerceIn(dp(40).toFloat(), (dm.heightPixels - dp(40)).toFloat())
-            path.moveTo(bounds.centerX().toFloat(), y)
-            path.lineTo(targetX.toFloat(), y)
+    @Suppress("DEPRECATION")
+    private fun getRealScreenSize(): Pair<Int, Int> {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val b = runCatching { windowManager.currentWindowMetrics.bounds }.getOrNull()
+            if (b != null && b.width() > 0 && b.height() > 0) b.width() to b.height()
+            else resources.displayMetrics.widthPixels to resources.displayMetrics.heightPixels
         } else {
-            val targetY = RecentAppsPolicy.computeSplitDividerTarget(
-                axisLengthPx = dm.heightPixels,
-                currentCenterPx = bounds.centerY(),
-                mode = mode,
-                minDeltaPx = minDeltaPx
-            ) ?: return true
-            val x = bounds.centerX().toFloat().coerceIn(dp(40).toFloat(), (dm.widthPixels - dp(40)).toFloat())
-            path.moveTo(x, bounds.centerY().toFloat())
-            path.lineTo(x, targetY.toFloat())
+            val dm = android.util.DisplayMetrics()
+            runCatching { windowManager.defaultDisplay.getRealMetrics(dm) }
+            if (dm.widthPixels > 0 && dm.heightPixels > 0) dm.widthPixels to dm.heightPixels
+            else resources.displayMetrics.widthPixels to resources.displayMetrics.heightPixels
+        }
+    }
+
+    private fun locateSplitSeam(screenW: Int, screenH: Int): RecentAppsPolicy.SplitSeam? {
+        val allWins = runCatching { windows.orEmpty() }.getOrDefault(emptyList())
+        val dividerWin = allWins.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_SPLIT_SCREEN_DIVIDER }
+        if (dividerWin != null) {
+            val bounds = Rect()
+            dividerWin.getBoundsInScreen(bounds)
+            if (!bounds.isEmpty) {
+                val isSideBySide = bounds.height() >= bounds.width()
+                val seamCoord = if (isSideBySide) bounds.centerX() else bounds.centerY()
+                val crossCoord = if (isSideBySide) bounds.centerY() else bounds.centerX()
+                return RecentAppsPolicy.SplitSeam(isSideBySide, seamCoord, crossCoord)
+            }
+        }
+        // Fallback for car head-unit firmwares (TS10/FYT/Teyes) without explicit divider window type
+        val appRects = allWins
+            .filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+            .mapNotNull { win ->
+                val r = Rect()
+                win.getBoundsInScreen(r)
+                if (!r.isEmpty) RecentAppsPolicy.RectLike(r.left, r.top, r.right, r.bottom) else null
+            }
+        return RecentAppsPolicy.findSplitSeamBetweenWindows(
+            appWindows = appRects,
+            screenW = screenW,
+            screenH = screenH,
+            maxGapPx = dp(48)
+        )
+    }
+
+    private fun isSplitDividerAlreadyAtTarget(mode: vn.connectopen.nav.data.NavSplitRatioMode): Boolean {
+        val (screenW, screenH) = getRealScreenSize()
+        val seam = locateSplitSeam(screenW, screenH) ?: return false
+        val axisLen = if (seam.isSideBySide) screenW else screenH
+        return RecentAppsPolicy.isDividerNearTargetRatio(axisLen, seam.seamCoordPx, mode)
+    }
+
+    /**
+     * Locates the exact split-screen divider (or confirmed geometric seam between two split app windows)
+     * and performs a 3-phase human drag: hold (110ms) -> smooth drag (480ms) -> settle hold (140ms)
+     * so SystemUI's DividerSnapAlgorithm locks onto 70/30 instead of flinging back to 50/50.
+     */
+    private fun tryAdjustSplitDividerOnce(
+        mode: vn.connectopen.nav.data.NavSplitRatioMode,
+        attemptIndex: Int,
+        onGestureDone: () -> Unit
+    ): Boolean {
+        val (screenW, screenH) = getRealScreenSize()
+        val seam = locateSplitSeam(screenW, screenH) ?: return false
+        val axisLen = if (seam.isSideBySide) screenW else screenH
+        val targetCoord = RecentAppsPolicy.computeSplitDividerDragTarget(
+            axisLengthPx = axisLen,
+            currentCenterPx = seam.seamCoordPx,
+            mode = mode,
+            attemptIndex = attemptIndex,
+            minDeltaPx = dp(36)
+        ) ?: return true
+
+        val safeMargin = dp(48).toFloat()
+        val startX: Float
+        val startY: Float
+        val endX: Float
+        val endY: Float
+        if (seam.isSideBySide) {
+            val y = seam.crossCoordPx.toFloat().coerceIn(safeMargin, (screenH - safeMargin).coerceAtLeast(safeMargin))
+            startX = seam.seamCoordPx.toFloat()
+            startY = y
+            endX = targetCoord.toFloat()
+            endY = y
+        } else {
+            val x = seam.crossCoordPx.toFloat().coerceIn(safeMargin, (screenW - safeMargin).coerceAtLeast(safeMargin))
+            startX = x
+            startY = seam.seamCoordPx.toFloat()
+            endX = x
+            endY = targetCoord.toFloat()
         }
 
-        val stroke = GestureDescription.StrokeDescription(path, 0L, 380L)
-        val gesture = GestureDescription.Builder().addStroke(stroke).build()
-        return runCatching { dispatchGesture(gesture, null, null) }.getOrDefault(false)
+        // Phase 1: Press & hold on divider handle so DividerView captures ACTION_DOWN cleanly
+        val holdStartPath = Path().apply {
+            moveTo(startX, startY)
+            lineTo(startX + 0.5f, startY)
+        }
+        val dragPath = Path().apply {
+            moveTo(startX, startY)
+            lineTo(endX, endY)
+        }
+        val holdEndPath = Path().apply {
+            moveTo(endX, endY)
+            lineTo(endX + 0.5f, endY)
+        }
+
+        val holdStartStroke = GestureDescription.StrokeDescription(holdStartPath, 0L, 110L, true)
+
+        val callback = object : GestureResultCallback() {
+            override fun onCompleted(gestureDescription: GestureDescription?) {
+                onGestureDone()
+            }
+
+            override fun onCancelled(gestureDescription: GestureDescription?) {
+                onGestureDone()
+            }
+        }
+
+        // Sequential continued stroke chain created on demand for full API 26-35 compatibility
+        val dispatched = runCatching {
+            dispatchGesture(
+                GestureDescription.Builder().addStroke(holdStartStroke).build(),
+                object : GestureResultCallback() {
+                    override fun onCompleted(gestureDescription: GestureDescription?) {
+                        runCatching {
+                            val dragStroke = holdStartStroke.continueStroke(dragPath, 0L, 480L, true)
+                            dispatchGesture(
+                                GestureDescription.Builder().addStroke(dragStroke).build(),
+                                object : GestureResultCallback() {
+                                    override fun onCompleted(g2: GestureDescription?) {
+                                        runCatching {
+                                            val holdEndStroke = dragStroke.continueStroke(holdEndPath, 0L, 140L, false)
+                                            dispatchGesture(
+                                                GestureDescription.Builder().addStroke(holdEndStroke).build(),
+                                                callback,
+                                                mainHandler
+                                            )
+                                        }.onFailure { onGestureDone() }
+                                    }
+                                    override fun onCancelled(g2: GestureDescription?) = onGestureDone()
+                                },
+                                mainHandler
+                            )
+                        }.onFailure { onGestureDone() }
+                    }
+                    override fun onCancelled(gestureDescription: GestureDescription?) = onGestureDone()
+                },
+                mainHandler
+            )
+        }.getOrDefault(false)
+        return dispatched
     }
 
     private fun buildIgnoredPackageSet(): Set<String> {
@@ -3348,16 +3497,7 @@ class CarNavAccessibilityService : AccessibilityService() {
         val flipTask = object : Runnable {
             override fun run() {
                 if (activeTierTopRow == null) return
-                val nowMs = resolveDisplayNowMs()
-                val holiday = HolidayCalendarPolicy.todayHoliday(nowMs)
-                if (currentSettings.topBannerMode == TopBannerMode.SMART_AUTO &&
-                    !currentRoadLabel.isNullOrBlank() &&
-                    holiday != null &&
-                    nowMs >= roadFreshUntilMs
-                ) {
-                    preferHolidayPhase = !preferHolidayPhase
-                    refreshActiveClockBlock(animateTopSwap = true)
-                }
+                // Road name moved to voice announcements in v28; top banner stays clean for Holidays only.
                 mainHandler.postDelayed(this, flipIntervalMs)
             }
         }
@@ -3449,12 +3589,13 @@ class CarNavAccessibilityService : AccessibilityService() {
         val bottomRow = activeClockBottomRow ?: return
 
         val holiday = HolidayCalendarPolicy.todayHoliday(nowMs)
+        // v28: Road names are spoken by TTS on road change / 60-min repeat rather than shown beside the clock
         val state = ClockCyclePolicy.resolveTopBanner(
-            mode = currentSettings.topBannerMode,
-            roadName = currentRoadLabel,
+            mode = if (currentSettings.topBannerMode == TopBannerMode.ROAD_ONLY) TopBannerMode.OFF else currentSettings.topBannerMode,
+            roadName = null,
             holiday = holiday,
-            preferHolidayPhase = preferHolidayPhase,
-            roadRecentlyChanged = nowMs < roadFreshUntilMs,
+            preferHolidayPhase = true,
+            roadRecentlyChanged = false,
             isEnglish = isEnglish
         )
 
@@ -4193,9 +4334,7 @@ class CarNavAccessibilityService : AccessibilityService() {
             }
         }
         evaluateFatigueReminder(nowMs)
-        if (currentSettings.topBannerMode == TopBannerMode.SMART_AUTO ||
-            currentSettings.topBannerMode == TopBannerMode.ROAD_ONLY
-        ) {
+        if (currentSettings.speakRoadChangesEnabled) {
             refreshRoadAsync(force = false)
         }
     }
@@ -4436,8 +4575,7 @@ class CarNavAccessibilityService : AccessibilityService() {
             )
             evaluateFatigueReminder(nowMs)
         }
-        val needsRoad = currentSettings.topBannerMode == TopBannerMode.SMART_AUTO ||
-            currentSettings.topBannerMode == TopBannerMode.ROAD_ONLY
+        val needsRoad = currentSettings.speakRoadChangesEnabled
         if (!needsRoad) return
         if (!force && !RoadLocationFormatter.shouldFetchNewRoad(
                 lastLat = lastRoadLat,
@@ -4455,22 +4593,22 @@ class CarNavAccessibilityService : AccessibilityService() {
         lastRoadFetchElapsedMs = elapsedNow
 
         serviceScope.launch(Dispatchers.IO) {
-            val resolved = RoadLocationService.resolveRoadLabel(
+            val info = RoadLocationService.resolveRoadInfo(
                 applicationContext,
                 location.latitude,
                 location.longitude
             ) ?: return@launch
-            val changed = !resolved.equals(currentRoadLabel, ignoreCase = true)
+            val changed = !info.displayLabel.equals(currentRoadLabel, ignoreCase = true)
             withContext(Dispatchers.Main.immediate) {
-                currentRoadLabel = resolved
+                currentRoadLabel = info.displayLabel
                 if (changed) {
                     roadFreshUntilMs = System.currentTimeMillis() + 5_000L
                     preferHolidayPhase = false
                 }
-                refreshActiveClockBlock(animateTopSwap = changed)
+                maybeSpeakRoadAnnouncement(info.streetName, info.hasStreetName)
             }
             if (changed) {
-                prefsStore.saveRoadLabel(resolved)
+                prefsStore.saveRoadLabel(info.displayLabel)
             }
         }
     }

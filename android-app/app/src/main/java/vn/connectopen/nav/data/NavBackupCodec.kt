@@ -55,6 +55,7 @@ object NavBackupCodec {
             put("clockTimeZoneMode", s.clockTimeZoneMode.name)
             put("topBannerMode", s.topBannerMode.name)
             put("clockFlipIntervalSec", s.clockFlipIntervalSec)
+            put("speakRoadChangesEnabled", s.speakRoadChangesEnabled)
             put("halfHourVoiceChime", s.halfHourVoiceChime)
             put("iconPack", s.iconPack.name)
             put("coloredIcons", s.coloredIcons)
@@ -155,6 +156,7 @@ object NavBackupCodec {
                 clockTimeZoneMode = enumOrDefault(sObj.optString("clockTimeZoneMode"), defaults.clockTimeZoneMode),
                 topBannerMode = enumOrDefault(sObj.optString("topBannerMode"), defaults.topBannerMode),
                 clockFlipIntervalSec = sObj.optInt("clockFlipIntervalSec", defaults.clockFlipIntervalSec),
+                speakRoadChangesEnabled = sObj.optBoolean("speakRoadChangesEnabled", defaults.speakRoadChangesEnabled),
                 halfHourVoiceChime = sObj.optBoolean("halfHourVoiceChime", defaults.halfHourVoiceChime),
                 iconPack = enumOrDefault(sObj.optString("iconPack"), defaults.iconPack),
                 coloredIcons = sObj.optBoolean("coloredIcons", defaults.coloredIcons),

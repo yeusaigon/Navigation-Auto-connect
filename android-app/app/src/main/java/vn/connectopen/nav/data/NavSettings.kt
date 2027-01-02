@@ -174,6 +174,7 @@ data class NavSettings(
     val clockTimeZoneMode: ClockTimeZoneMode = ClockTimeZoneMode.SMART_VIETNAM_AUTO,
     val topBannerMode: TopBannerMode = TopBannerMode.SMART_AUTO,
     val clockFlipIntervalSec: Int = DEFAULT_CLOCK_FLIP_SEC,
+    val speakRoadChangesEnabled: Boolean = true,
     val halfHourVoiceChime: Boolean = true,
     val iconPack: NavIconPack = NavIconPack.AUTOMOTIVE_PRO,
     val coloredIcons: Boolean = true,

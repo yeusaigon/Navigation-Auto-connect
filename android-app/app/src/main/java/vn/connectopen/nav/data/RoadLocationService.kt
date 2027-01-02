@@ -17,14 +17,17 @@ import kotlin.coroutines.resume
  */
 object RoadLocationService {
 
-    suspend fun resolveRoadLabel(context: Context, lat: Double, lng: Double): String? {
+    suspend fun resolveRoadLabel(context: Context, lat: Double, lng: Double): String? =
+        resolveRoadInfo(context, lat, lng)?.displayLabel
+
+    suspend fun resolveRoadInfo(context: Context, lat: Double, lng: Double): RoadInfo? {
         val geocoded = tryPlatformGeocoder(context, lat, lng)
-        if (!geocoded.isNullOrBlank()) return geocoded
+        if (geocoded != null) return geocoded
         return fetchNominatimFallback(lat, lng)
     }
 
     @Suppress("DEPRECATION")
-    private suspend fun tryPlatformGeocoder(context: Context, lat: Double, lng: Double): String? {
+    private suspend fun tryPlatformGeocoder(context: Context, lat: Double, lng: Double): RoadInfo? {
         if (!Geocoder.isPresent()) return null
         val geocoder = Geocoder(context, Locale("vi", "VN"))
         val addresses: List<Address> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -45,16 +48,26 @@ object RoadLocationService {
         // Prefer the first address with a genuine thoroughfare street name instead of lot/building code
         val bestAddr = addresses.firstOrNull { !it.thoroughfare.isNullOrBlank() } ?: addresses.first()
         val hasThoroughfare = !bestAddr.thoroughfare.isNullOrBlank()
-        return RoadLocationFormatter.formatCompactUpper(
+        val display = RoadLocationFormatter.formatCompactUpper(
             road = if (hasThoroughfare) bestAddr.thoroughfare else bestAddr.featureName,
             locality = bestAddr.subLocality,
             districtOrCity = bestAddr.subAdminArea ?: bestAddr.locality,
             province = bestAddr.adminArea,
             isRoadFromFeatureName = !hasThoroughfare
+        ) ?: return null
+        val cleanStreet = if (hasThoroughfare) {
+            RoadLocationFormatter.sanitizeSegment(bestAddr.thoroughfare, isFeatureNameFallback = false)
+        } else {
+            null
+        }
+        return RoadInfo(
+            displayLabel = display,
+            streetName = cleanStreet,
+            hasStreetName = !cleanStreet.isNullOrBlank()
         )
     }
 
-    private fun fetchNominatimFallback(lat: Double, lng: Double): String? {
+    private fun fetchNominatimFallback(lat: Double, lng: Double): RoadInfo? {
         val urlStr = "https://nominatim.openstreetmap.org/reverse" +
             "?format=jsonv2&lat=$lat&lon=$lng&zoom=17&addressdetails=1&accept-language=vi"
         var conn: HttpURLConnection? = null
@@ -64,11 +77,22 @@ object RoadLocationService {
                 connectTimeout = 5_000
                 readTimeout = 5_000
                 useCaches = false
-                setRequestProperty("User-Agent", "NavConnect/16 (https://github.com/yeusaigon/Navigation-Auto-connect)")
+                setRequestProperty("User-Agent", "NavConnect/28 (https://github.com/yeusaigon/Navigation-Auto-connect)")
             }
             if (conn.responseCode !in 200..299) return null
             val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            RoadLocationFormatter.parseNominatimJson(body)
+            val label = RoadLocationFormatter.parseNominatimJson(body) ?: return null
+            val rawRoad = runCatching {
+                val addr = org.json.JSONObject(body).optJSONObject("address")
+                addr?.optString("road")?.takeIf { it.isNotBlank() }
+                    ?: addr?.optString("pedestrian")?.takeIf { it.isNotBlank() }
+            }.getOrNull()
+            val cleanStreet = RoadLocationFormatter.sanitizeSegment(rawRoad, isFeatureNameFallback = false)
+            RoadInfo(
+                displayLabel = label,
+                streetName = cleanStreet,
+                hasStreetName = !cleanStreet.isNullOrBlank()
+            )
         } catch (_: Exception) {
             null
         } finally {
